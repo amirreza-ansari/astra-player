@@ -1,7 +1,6 @@
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 
 import { usePlayerStore } from '../../store/usePlayerStore';
-import { formatDuration } from '../../utils/library';
 import { Icon } from '../common/Icon';
 
 export function PlayPause({ large = false }: { large?: boolean }) {
@@ -20,7 +19,7 @@ export function PlayPause({ large = false }: { large?: boolean }) {
   );
 }
 
-export function PlaybackProgress({ duration, showTimes }: { duration: number; showTimes?: boolean }) {
+export function PlaybackProgress({ duration }: { duration: number }) {
   const elapsed = usePlayerStore((state) => state.position) * 1000;
   const progress = duration > 0 ? Math.min(1, Math.max(0, elapsed / duration)) : 0;
   return (
@@ -33,12 +32,6 @@ export function PlaybackProgress({ duration, showTimes }: { duration: number; sh
       >
         <View className="h-full bg-signal" style={{ width: `${progress * 100}%` }} />
       </View>
-      {showTimes && (
-        <View className="mt-2 flex-row justify-between">
-          <Text className="text-sm tabular-nums text-slate-400">{formatDuration(elapsed)}</Text>
-          <Text className="text-sm tabular-nums text-slate-400">{formatDuration(duration)}</Text>
-        </View>
-      )}
     </View>
   );
 }

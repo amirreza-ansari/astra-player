@@ -18,10 +18,19 @@ The library uses FlashList v2, which measures the fixed 72 dp rows directly
 and no longer accepts an `estimatedItemSize` prop.
 
 Tap a song to queue the current list in its displayed order. The mini player
-stays above the system navigation bar while browsing. Tap it or swipe up
-to see the full player with skip, shuffle, repeat (off, queue, one), and
-the Orbital Pulse visualizer. The pulse icon toggles the animation, which
-starts paused when reduced motion is enabled.
+stays above the system navigation bar while browsing. Tap or drag it up
+to expand Now Playing. Drag down, tap the chevron, or use Android Back
+to return to the same library view. Tap or drag the seek bar to preview
+elapsed and remaining time. Dragging commits a single seek on release.
+The bottom row shows Android's selected audio route and media volume.
+
+Now Playing uses the original embedded cover when available, then tries
+MediaStore album art. Android samples a small copy on a worker thread.
+Skia blends the previous background into the new radial gradient over
+500 ms. The pulse button switches between the cover and Orbital Pulse.
+When artwork is missing, the visualizer takes its place and the button
+pauses or resumes its animation. Reduced motion disables automatic
+scrolling of long titles and artists and starts the visualizer paused.
 
 TrackPlayer runs Media3 in a foreground service. Its Android media session
 supplies the title, artist, available local artwork, transport controls and

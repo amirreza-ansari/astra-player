@@ -13,9 +13,16 @@ export type TrackRow = [
   dateAdded: number,
 ];
 
+export type PlayerArtwork = {
+  uri: string;
+  primary: string;
+  secondary: string;
+  accent: string;
+};
+
 export interface Spec extends TurboModule {
   scan(): Promise<TrackRow[]>;
-  getArtworkAccent(uri: string): Promise<string | null>;
+  getPlayerArtwork(trackUri: string, albumUri: string | null): Promise<PlayerArtwork | null>;
 }
 
 export default TurboModuleRegistry.get<Spec>('MediaStoreScanner');

@@ -1,12 +1,9 @@
 package com.astra.offlineplayer.library
 
 import android.Manifest
-import android.app.WallpaperColors
 import android.content.ContentUris
 import android.content.pm.PackageManager
 import android.database.Cursor
-import android.graphics.BitmapFactory
-import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
@@ -16,46 +13,24 @@ import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.WritableArray
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicLong
 
 class MediaStoreScanner(context: ReactApplicationContext) : NativeMediaStoreSpec(context) {
   private val worker = Executors.newSingleThreadExecutor()
   private val albumArt = Uri.parse("content://media/external/audio/albumart")
 
-  override fun getArtworkAccent(uri: String, promise: Promise) {
+  private val artwork = PlayerArtwork(context)
+  private val artworkRequest = AtomicLong()
+
+  override fun getPlayerArtwork(trackUri: String, albumUri: String?, promise: Promise) {
+    val request = artworkRequest.incrementAndGet()
     worker.execute {
       try {
-        promise.resolve(readAccent(Uri.parse(uri)))
+        promise.resolve(if (request == artworkRequest.get()) artwork.load(trackUri, albumUri) else null)
       } catch (_: Exception) {
         promise.resolve(null)
       }
     }
-  }
-
-  private fun readAccent(uri: Uri): String? {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O_MR1 || !uri.toString().startsWith("$albumArt/")) {
-      return null
-    }
-    val resolver = reactApplicationContext.contentResolver
-    val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
-    options.inJustDecodeBounds = false
-    options.inSampleSize = (maxOf(options.outWidth, options.outHeight) / 64).coerceAtLeast(1)
-    val bitmap = resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
-      ?: return null
-    val colors = try {
-      WallpaperColors.fromBitmap(bitmap)
-    } finally {
-      bitmap.recycle()
-    }
-    val hsv = FloatArray(3)
-    for (color in listOfNotNull(colors.primaryColor, colors.secondaryColor, colors.tertiaryColor)) {
-      Color.colorToHSV(color.toArgb(), hsv)
-      if (hsv[1] < 0.1f) continue
-      hsv[1] = hsv[1].coerceAtMost(0.48f)
-      hsv[2] = 1f
-      return "#%06X".format(Color.HSVToColor(hsv) and 0xFFFFFF)
-    }
-    return null
   }
 
   override fun scan(promise: Promise) {

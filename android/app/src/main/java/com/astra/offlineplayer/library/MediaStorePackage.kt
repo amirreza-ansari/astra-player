@@ -1,22 +1,31 @@
 package com.astra.offlineplayer.library
 
+import com.astra.offlineplayer.audio.AudioOutput
 import com.facebook.react.BaseReactPackage
+import com.facebook.react.bridge.NativeModule
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.module.model.ReactModuleInfo
 import com.facebook.react.module.model.ReactModuleInfoProvider
 
 class MediaStorePackage : BaseReactPackage() {
-  override fun getModule(name: String, reactContext: ReactApplicationContext) =
-    if (name == NativeMediaStoreSpec.NAME) MediaStoreScanner(reactContext) else null
+  override fun getModule(name: String, reactContext: ReactApplicationContext): NativeModule? = when (name) {
+    NativeMediaStoreSpec.NAME -> MediaStoreScanner(reactContext)
+    NativeAudioOutputSpec.NAME -> AudioOutput(reactContext)
+    else -> null
+  }
 
   override fun getReactModuleInfoProvider() = ReactModuleInfoProvider {
-    val name = NativeMediaStoreSpec.NAME
-    mapOf(name to ReactModuleInfo(
-      name, MediaStoreScanner::class.java.name,
-      canOverrideExistingModule = false,
-      needsEagerInit = false,
-      isCxxModule = false,
-      isTurboModule = true,
-    ))
+    mapOf(
+      NativeMediaStoreSpec.NAME to MediaStoreScanner::class.java.name,
+      NativeAudioOutputSpec.NAME to AudioOutput::class.java.name,
+    ).mapValues { (name, className) ->
+      ReactModuleInfo(
+        name, className,
+        canOverrideExistingModule = false,
+        needsEagerInit = false,
+        isCxxModule = false,
+        isTurboModule = true,
+      )
+    }
   }
 }

@@ -15,7 +15,7 @@ interface PlayerState {
   playTrack: (queue: Track[], index: number) => Promise<void>;
   pause: () => Promise<void>;
   resume: () => Promise<void>;
-  seekTo: (position: number) => Promise<void>;
+  seekTo: (position: number, trackId?: string) => Promise<void>;
   skipToNext: () => Promise<void>;
   skipToPrevious: () => Promise<void>;
   toggleShuffle: () => Promise<void>;
@@ -69,12 +69,12 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       if (state === State.Error) await TrackPlayer.retry();
       await TrackPlayer.play();
     }),
-    seekTo: (position) => run(async () => {
+    seekTo: (position, trackId) => run(async () => {
       const { currentTrack } = get();
-      if (!currentTrack || !Number.isFinite(position)) return;
+      if (!currentTrack || (trackId && trackId !== currentTrack.id) || !Number.isFinite(position)) return;
       const seconds = Math.min(Math.max(0, position), currentTrack.duration / 1000);
       await TrackPlayer.seekTo(seconds);
-      set({ position: seconds });
+      if (get().currentTrack?.id === currentTrack.id) set({ position: seconds });
     }),
     skipToNext: () => run(() => TrackPlayer.skipToNext()),
     skipToPrevious: () => run(() => TrackPlayer.skipToPrevious()),

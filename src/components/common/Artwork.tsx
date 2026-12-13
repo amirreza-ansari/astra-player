@@ -19,7 +19,7 @@ export function Artwork({ uri, size = 50, kind = 'album' }: ArtworkProps) {
         className="text-overtone"
         size={size * 0.46}
       />
-      {uri?.startsWith('content://media/') && (
+      {(uri?.startsWith('content://media/') || uri?.startsWith('file:///')) && (
         <Image
           source={{ uri }}
           className="absolute inset-0"

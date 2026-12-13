@@ -41,8 +41,8 @@ const orb = Skia.RuntimeEffect.Make(`
       light += tint * (0.09 + 0.17 * (1.0 - curve) + veil * (0.3 + strands * 0.55));
       light += mix(tint, float3(1.0), 0.55) * exp(-abs(wave) * 30.0);
     }
-    light *= 1.0 - smoothstep(0.84, 1.0, distanceFromCenter);
-    return half4(min(background.rgb + light, float3(1.0)), 1.0);
+    float alpha = 1.0 - smoothstep(0.77, 1.0, distanceFromCenter);
+    return half4(min(background.rgb + light, float3(1.0)) * alpha, alpha);
   }
 `);
 
@@ -88,8 +88,6 @@ export function PulseOrb({ size, paused }: PulseOrbProps) {
 
   return (
     <Canvas
-      opaque
-      android={{ zOrderOnTop: true }}
       colorSpace="srgb"
       style={{ width: size, height: size }}
     >

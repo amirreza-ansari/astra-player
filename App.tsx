@@ -1,67 +1,56 @@
 import { DarkTheme, NavigationContainer } from '@react-navigation/native';
-import { createNativeStackNavigator, type NativeStackScreenProps } from '@react-navigation/native-stack';
+import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { StatusBar } from 'expo-status-bar';
-import { vars } from 'nativewind';
 import { useEffect, useState } from 'react';
-import { View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 
-import MediaStore from './src/audio/NativeMediaStore';
-import { MiniPlayer } from './src/components/player/MiniPlayer';
+import MediaStore, { type PlayerArtwork } from './src/audio/NativeMediaStore';
+import { PlayerSheet } from './src/components/player/PlayerSheet';
 import { LibraryScreen } from './src/screens/LibraryScreen';
-import { PlayerScreen } from './src/screens/PlayerScreen';
 import { usePlayerStore } from './src/store/usePlayerStore';
-import type { LibraryStackParams, RootStackParams } from './src/types/navigation';
+import type { LibraryStackParams } from './src/types/navigation';
 
-const Root = createNativeStackNavigator<RootStackParams>();
 const Library = createNativeStackNavigator<LibraryStackParams>();
 
-function Browse({ navigation }: NativeStackScreenProps<RootStackParams, 'Browse'>) {
-  return (
-    <View className="flex-1 bg-canvas">
-      <Library.Navigator screenOptions={{ headerShown: false }}>
-        <Library.Screen name="Library" component={LibraryScreen} />
-        <Library.Screen name="Collection" component={LibraryScreen} />
-      </Library.Navigator>
-      <MiniPlayer onOpen={() => navigation.navigate('Player')} />
-    </View>
-  );
-}
-
-function useArtworkTheme() {
-  const uri = usePlayerStore((state) => state.currentTrack?.albumArtUri);
-  const [accent, setAccent] = useState<string | null>(null);
+function useArtwork() {
+  const trackUri = usePlayerStore((state) => state.currentTrack?.uri);
+  const albumUri = usePlayerStore((state) => state.currentTrack?.albumArtUri);
+  const [result, setResult] = useState<{ trackUri: string; artwork: PlayerArtwork | null } | null>(null);
 
   useEffect(() => {
-    let active = true;
-    setAccent(null);
-    if (uri && MediaStore) {
-      MediaStore.getArtworkAccent(uri).then(
-        (color) => { if (active) setAccent(color); },
-        () => { if (active) setAccent(null); },
-      );
+    if (!trackUri || !MediaStore) {
+      setResult(null);
+      return;
     }
+    let active = true;
+    MediaStore.getPlayerArtwork(trackUri, albumUri ?? null).then(
+      (artwork) => { if (active) setResult({ trackUri, artwork }); },
+      () => { if (active) setResult({ trackUri, artwork: null }); },
+    );
     return () => { active = false; };
-  }, [uri]);
+  }, [trackUri, albumUri]);
 
-  return vars(accent ? { '--orb-primary': accent } : {});
+  return {
+    palette: result?.artwork,
+    cover: result?.trackUri === trackUri ? result?.artwork?.uri : albumUri ?? undefined,
+  };
 }
 
 export default function App() {
-  const theme = useArtworkTheme();
+  const { palette, cover } = useArtwork();
   return (
     <GestureHandlerRootView>
       <SafeAreaProvider>
         <StatusBar style="light" />
-        <SafeAreaView className="flex-1 bg-canvas" style={theme}>
-          <NavigationContainer theme={DarkTheme}>
-            <Root.Navigator screenOptions={{ headerShown: false }}>
-              <Root.Screen name="Browse" component={Browse} />
-              <Root.Screen name="Player" component={PlayerScreen} options={{ animation: 'slide_from_bottom' }} />
-            </Root.Navigator>
-          </NavigationContainer>
-        </SafeAreaView>
+        <NavigationContainer theme={DarkTheme}>
+          <PlayerSheet palette={palette} cover={cover}>
+            <Library.Navigator screenOptions={{ headerShown: false }}>
+              <Library.Screen name="Library" component={LibraryScreen} />
+              <Library.Screen name="Collection" component={LibraryScreen} />
+            </Library.Navigator>
+          </PlayerSheet>
+        </NavigationContainer>
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );
