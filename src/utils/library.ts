@@ -1,0 +1,19 @@
+import type { Collection } from '../types/library';
+
+export function formatDuration(milliseconds: number) {
+  const seconds = Math.floor(milliseconds / 1000);
+  const minutes = Math.floor(seconds / 60);
+  return `${String(minutes).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
+}
+
+export function collectionTitle(item: Collection) {
+  switch (item.kind) {
+    case 'album': return item.album;
+    case 'artist': return item.artist;
+    case 'playlist': return item.name;
+  }
+}
+
+export function countLabel(count: number, noun: string) {
+  return `${count} ${noun}${count === 1 ? '' : 's'}`;
+}

@@ -3,7 +3,6 @@ import { create } from 'zustand';
 
 import { configurePlayback, setupPlayer, toPlayerTrack } from '../audio/player';
 import type { Track } from '../types/library';
-import { useLibraryStore } from './useLibraryStore';
 
 interface PlayerState {
   currentTrack: Track | null;
@@ -13,7 +12,7 @@ interface PlayerState {
   shuffle: boolean;
   repeat: RepeatMode;
   error: string | null;
-  playTrack: (track: Track) => Promise<void>;
+  playTrack: (queue: Track[], index: number) => Promise<void>;
   pause: () => Promise<void>;
   resume: () => Promise<void>;
   seekTo: (position: number) => Promise<void>;
@@ -25,7 +24,6 @@ interface PlayerState {
 
 export const usePlayerStore = create<PlayerState>((set, get) => {
   let initialized = false;
-  let queuedPreview: Track[] | undefined;
   let pending = Promise.resolve();
 
   function run(command: () => Promise<void>) {
@@ -52,22 +50,13 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     repeat: RepeatMode.Off,
     error: null,
 
-    playTrack: (track) => run(async () => {
-      const { preview, getTracks } = useLibraryStore.getState();
-      let queue = get().queue;
-      let index = queue.findIndex((item) => item.id === track.id);
-      if (preview !== queuedPreview || index < 0) {
-        queue = await getTracks();
-        index = queue.findIndex((item) => item.id === track.id);
-        if (index < 0) {
-          queue = [track];
-          index = 0;
-        }
+    playTrack: (queue, index) => run(async () => {
+      if (!queue[index]) return;
+      if (get().queue !== queue) {
         const items = queue.map(toPlayerTrack);
         await TrackPlayer.pause();
         await TrackPlayer.setQueue(items);
         set({ queue });
-        queuedPreview = preview;
       }
       await TrackPlayer.skip(index, 0);
       set({ currentTrack: queue[index], position: 0 });

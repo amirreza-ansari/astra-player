@@ -15,6 +15,7 @@ export type TrackRow = [
 
 export interface Spec extends TurboModule {
   scan(): Promise<TrackRow[]>;
+  getArtworkAccent(uri: string): Promise<string | null>;
 }
 
 export default TurboModuleRegistry.get<Spec>('MediaStoreScanner');

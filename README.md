@@ -1,21 +1,27 @@
 # AstraPlayer
 
 Tap **Scan device** and grant audio access to index local audio at least
-15 seconds long. The home screen shows the total and the first five songs
-by title. It reads the saved index on startup without requesting permission.
+15 seconds long. Browse **Tracks**, **Albums**, **Artists**, or **Playlists**.
+The app reads the saved index on startup without requesting permission.
 Scan again after adding, editing, or removing audio. A denied or failed scan
 leaves the previous index intact.
+
+Search matches part of a track title, artist, or album as you type. It also
+matches playlist names in **Playlists**. Open a collection to browse its
+tracks, or search within it. Tap **⋮** on a track to add it to a new or
+existing playlist, or to remove it from the playlist you're viewing.
 
 The Android MediaStore worker returns content URIs, duration in milliseconds,
 date added in Unix seconds, and bitrate in bits per second when available.
 OP-SQLite applies each scan in a single transaction in `library.sqlite`.
-The Zustand store exposes `scanDevice()`, `getTracks()`, `getAlbums()`, and
-`getArtists()`. Rebuild the native app after adding the scanner or OP-SQLite.
+The library uses FlashList v2, which measures the fixed 72 dp rows directly
+and no longer accepts an `estimatedItemSize` prop.
 
-Tap a song to play it and queue the indexed library in title order. The
-bottom player controls playback, shuffle, and repeat (off, queue, one).
-The Orbital Pulse button controls only the Skia animation, which starts
-paused when reduced motion is enabled.
+Tap a song to queue the current list in its displayed order. The mini player
+stays above the system navigation bar while browsing. Tap it or swipe up
+to see the full player with skip, shuffle, repeat (off, queue, one), and
+the Orbital Pulse visualizer. The pulse icon toggles the animation, which
+starts paused when reduced motion is enabled.
 
 TrackPlayer runs Media3 in a foreground service. Its Android media session
 supplies the title, artist, available local artwork, transport controls and

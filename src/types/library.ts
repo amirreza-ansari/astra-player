@@ -12,6 +12,7 @@ export interface Track {
 }
 
 export interface Album {
+  kind: 'album';
   album: string;
   artist: string;
   albumArtUri: string | null;
@@ -19,7 +20,17 @@ export interface Album {
 }
 
 export interface Artist {
+  kind: 'artist';
   artist: string;
   trackCount: number;
   albumCount: number;
 }
+
+export interface Playlist {
+  kind: 'playlist';
+  id: string;
+  name: string;
+  trackCount: number;
+}
+
+export type Collection = Album | Artist | Playlist;

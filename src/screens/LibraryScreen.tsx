@@ -1,126 +1,148 @@
-import { FlashList } from '@shopify/flash-list';
-import { useEffect, useState } from 'react';
-import { Linking, Pressable, Text, useWindowDimensions, View } from 'react-native';
-import { useReducedMotion } from 'react-native-reanimated';
+import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { FlashList, type FlashListRef } from '@shopify/flash-list';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Alert, Pressable, Text, View } from 'react-native';
 
-import { MiniPlayer } from '../components/player/MiniPlayer';
-import { PulseOrb } from '../components/visualizer/PulseOrb';
+import { Icon } from '../components/common/Icon';
+import { LibraryHeader, type LibraryTab } from '../components/common/LibraryHeader';
+import { CollectionRow, TrackRow } from '../components/common/LibraryRows';
+import { PlaylistDialog } from '../components/common/PlaylistDialog';
+import { getAlbums, getArtists, getPlaylists, getTracks, removeFromPlaylist } from '../db/queries';
 import { useLibraryStore } from '../store/useLibraryStore';
-import { usePlayerStore } from '../store/usePlayerStore';
-import type { Track } from '../types/library';
+import type { Collection, Track } from '../types/library';
+import type { LibraryStackParams } from '../types/navigation';
+import { collectionTitle, countLabel, formatDuration } from '../utils/library';
 
-function TrackItem({ item, index }: { item: Track; index: number }) {
-  const seconds = Math.floor(item.duration / 1000);
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`Play ${item.title} by ${item.artist}`}
-      className="flex-row items-center gap-4 border-t border-slate-800 py-3 active:opacity-60"
-      onPress={() => usePlayerStore.getState().playTrack(item)}
-    >
-      <Text className="text-sm font-medium tabular-nums text-overtone">0{index + 1}</Text>
-      <View className="flex-1">
-        <Text className="text-base font-semibold text-slate-50" numberOfLines={1}>
-          {item.title}
-        </Text>
-        <Text className="text-sm text-slate-400" numberOfLines={1}>{item.artist}</Text>
-      </View>
-      <Text className="text-sm tabular-nums text-slate-400">
-        {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}
-      </Text>
-    </Pressable>
-  );
+type Results = { kind: 'tracks'; rows: Track[] } | { kind: 'collections'; rows: Collection[] };
+const collectionQueries = { Albums: getAlbums, Artists: getArtists, Playlists: getPlaylists };
+
+async function searchLibrary(tab: LibraryTab, query: string, collection?: Collection): Promise<Results> {
+  if (tab === 'Tracks') return { kind: 'tracks', rows: await getTracks(query, collection) };
+  return { kind: 'collections', rows: await collectionQueries[tab](query) };
 }
 
-export function LibraryScreen() {
-  const { width, height } = useWindowDimensions();
-  const reduceMotion = useReducedMotion();
-  const [paused, setPaused] = useState(reduceMotion);
-  const preview = useLibraryStore((state) => state.preview);
-  const total = useLibraryStore((state) => state.total);
-  const status = useLibraryStore((state) => state.status);
-  const loadLibrary = useLibraryStore((state) => state.loadLibrary);
-  const scanDevice = useLibraryStore((state) => state.scanDevice);
-  const busy = status === 'loading' || status === 'scanning';
-  const size = Math.min(width, height * (total ? 0.23 : 0.4), 380);
+function rowKey(item: Track | Collection) {
+  if (!('kind' in item)) return item.id;
+  if (item.kind === 'album') return JSON.stringify([item.album, item.artist]);
+  return item.kind === 'artist' ? item.artist : item.id;
+}
+
+function emptyMessage(tab: LibraryTab, collection?: Collection) {
+  if (tab === 'Playlists') return 'Create your first playlist or add a song from its three-dot menu.';
+  if (collection?.kind === 'playlist') return 'Use the three-dot menu on a track to add it to this playlist.';
+  if (collection) return 'No tracks left in this collection.';
+  return 'Scan your device to find music. Clips shorter than 15 seconds are skipped.';
+}
+
+type LibraryProps = NativeStackScreenProps<LibraryStackParams, keyof LibraryStackParams>;
+
+export function LibraryScreen({ navigation, route }: LibraryProps) {
+  const collection = route.params;
+  const revision = useLibraryStore((state) => state.revision);
+  const scanning = useLibraryStore((state) => state.status === 'scanning');
+  const [tab, setTab] = useState<LibraryTab>('Tracks');
+  const [search, setSearch] = useState('');
+  const [result, setResult] = useState<Results | 'error' | null>(null);
+  const [dialog, setDialog] = useState<Track | 'new' | null>(null);
+  const list = useRef<FlashListRef<Track | Collection>>(null);
+  const query = search.trim();
 
   useEffect(() => {
-    void loadLibrary();
-  }, [loadLibrary]);
+    let active = true;
+    searchLibrary(tab, query, collection).then(
+      (items) => { if (active) setResult(items); },
+      () => { if (active) setResult('error'); },
+    );
+    return () => { active = false; };
+  }, [tab, query, collection, revision]);
+
+  useEffect(() => {
+    list.current?.scrollToOffset({ offset: 0, animated: false });
+  }, [query]);
+
+  const showMenu = useCallback((track: Track) => {
+    Alert.alert(
+      track.title,
+      `${track.artist} · ${track.album}\n${formatDuration(track.duration)}`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        ...(collection?.kind === 'playlist' ? [{
+          text: 'Remove from playlist',
+          onPress: async () => {
+            try {
+              await removeFromPlaylist(collection.id, track.id);
+              useLibraryStore.getState().refresh();
+            } catch {
+              Alert.alert('Couldn’t remove this track. Please try again.');
+            }
+          },
+        }] : []),
+        { text: 'Add to playlist', onPress: () => setDialog(track) },
+      ],
+      { cancelable: true },
+    );
+  }, [collection]);
 
   return (
-    <View className="flex-1">
-      <View className="items-center">
-        <PulseOrb size={size} paused={paused} />
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={paused ? 'Resume visualizer' : 'Pause visualizer'}
-          className="flex-row items-center gap-3 rounded-full border border-slate-800 bg-slate-900 px-5 py-3"
-          onPress={() => setPaused((current) => !current)}
-        >
-          {paused ? (
-            <View className="border-y-[7px] border-l-[11px] border-y-transparent border-l-signal" />
-          ) : (
-            <View className="h-3 w-2 border-x-[3px] border-signal" />
-          )}
-          <Text className="text-sm font-medium text-slate-300">
-            {paused ? 'Resume' : 'Pause'} Orbital Pulse
-          </Text>
+    <View className="flex-1 bg-canvas">
+      <LibraryHeader
+        title={collection && collectionTitle(collection)}
+        onBack={navigation.goBack}
+        tab={tab}
+        onSelect={(next) => {
+          if (tab === next) return;
+          setResult(null);
+          setTab(next);
+        }}
+        search={search}
+        onSearch={setSearch}
+      />
+      {result === 'error' ? (
+        <Pressable accessibilityRole="button" className="p-5" onPress={useLibraryStore.getState().refresh}>
+          <Text accessibilityRole="alert" className="text-slate-300">Couldn’t load the library. Tap to retry.</Text>
         </Pressable>
-      </View>
-      <View className="flex-1 px-7">
-        <FlashList
-          data={preview}
-          keyExtractor={(item) => item.id}
-          renderItem={TrackItem}
-          ListHeaderComponent={
-            <View className="gap-4 pb-5 pt-7">
-              <View className="flex-row flex-wrap items-center justify-between gap-3">
-                <View>
-                  <Text className="text-2xl font-semibold tracking-tight text-slate-50">Your library</Text>
-                  <Text accessibilityLiveRegion="polite" className="mt-1 text-sm text-slate-400">
-                    {status === 'loading' ? 'Loading…' : `${total} ${total === 1 ? 'song' : 'songs'} found`}
-                  </Text>
-                </View>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityState={{ disabled: busy, busy }}
-                  className="rounded-full bg-signal px-5 py-3 disabled:opacity-60"
-                  disabled={busy}
-                  onPress={scanDevice}
-                >
-                  <Text className="text-base font-semibold text-canvas">
-                    {status === 'scanning' ? 'Scanning…' : 'Scan device'}
-                  </Text>
-                </Pressable>
-              </View>
-              {status === 'ready' && total === 0 && (
-                <Text className="text-base leading-6 text-slate-400">
-                  Scan for audio stored on this device. Clips shorter than 15 seconds are skipped.
-                </Text>
-              )}
-              {(status === 'denied' || status === 'blocked') && (
-                <View>
-                  <Text accessibilityRole="alert" className="text-base text-slate-300">
-                    Allow audio access to scan your device.
-                  </Text>
-                  {status === 'blocked' && (
-                    <Pressable accessibilityRole="button" className="self-start py-3" onPress={() => Linking.openSettings()}>
-                      <Text className="text-base font-semibold text-signal">Open app settings</Text>
-                    </Pressable>
-                  )}
-                </View>
-              )}
-              {status === 'error' && (
-                <Text accessibilityRole="alert" className="text-base text-slate-300">
-                  Couldn’t read your library. Try scanning again.
-                </Text>
-              )}
-            </View>
-          }
-        />
-      </View>
-      <MiniPlayer />
+      ) : !result ? (
+        <Text className="p-5 text-slate-400">Loading…</Text>
+      ) : (
+        <>
+          <View className="h-12 flex-row items-center justify-between px-5">
+            <Text accessibilityLiveRegion="polite" className="text-sm font-medium text-slate-400">
+              {countLabel(result.rows.length, tab.toLowerCase().slice(0, -1))}
+            </Text>
+            {tab === 'Playlists' && (
+              <Pressable
+                accessibilityRole="button"
+                className="h-full flex-row items-center gap-1"
+                onPress={() => setDialog('new')}
+              >
+                <Icon name="add" size={18} className="text-signal" />
+                <Text className="font-semibold text-signal">New playlist</Text>
+              </Pressable>
+            )}
+          </View>
+          <FlashList<Track | Collection>
+            ref={list}
+            data={result.rows}
+            keyExtractor={rowKey}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
+            maintainVisibleContentPosition={{ disabled: true }}
+            renderItem={({ index }) => result.kind === 'tracks' ? (
+              <TrackRow tracks={result.rows} index={index} onMenu={showMenu} />
+            ) : (
+              <CollectionRow item={result.rows[index]} onPress={(item) => navigation.navigate('Collection', item)} />
+            )}
+            ListEmptyComponent={
+              <Text className="px-5 pt-2 text-base leading-6 text-slate-400">
+                {scanning ? 'Scanning your device…' : query ? 'No matches. Try another search.' : emptyMessage(tab, collection)}
+              </Text>
+            }
+          />
+        </>
+      )}
+      {dialog && (
+        <PlaylistDialog track={dialog === 'new' ? undefined : dialog} onClose={() => setDialog(null)} />
+      )}
     </View>
   );
 }

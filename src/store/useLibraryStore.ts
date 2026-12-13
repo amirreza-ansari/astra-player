@@ -2,41 +2,22 @@ import { PermissionsAndroid, Platform } from 'react-native';
 import { create } from 'zustand';
 
 import MediaStore from '../audio/NativeMediaStore';
-import { getAlbums, getArtists, getPreview, getTracks, indexTracks } from '../db/queries';
-import type { Track } from '../types/library';
+import { indexTracks } from '../db/queries';
 
 interface LibraryState {
-  preview: Track[];
-  total: number;
-  status: 'idle' | 'loading' | 'scanning' | 'ready' | 'denied' | 'blocked' | 'error';
-  loadLibrary: () => Promise<void>;
+  revision: number;
+  status: 'ready' | 'scanning' | 'denied' | 'blocked' | 'error';
+  refresh: () => void;
   scanDevice: () => Promise<void>;
-  getTracks: typeof getTracks;
-  getAlbums: typeof getAlbums;
-  getArtists: typeof getArtists;
 }
 
 export const useLibraryStore = create<LibraryState>((set, get) => ({
-  preview: [],
-  total: 0,
-  status: 'idle',
-  getTracks,
-  getAlbums,
-  getArtists,
-
-  async loadLibrary() {
-    if (get().status !== 'idle') return;
-    set({ status: 'loading' });
-    try {
-      set({ ...(await getPreview()), status: 'ready' });
-    } catch {
-      set({ status: 'error' });
-    }
-  },
+  revision: 0,
+  status: 'ready',
+  refresh: () => set((state) => ({ revision: state.revision + 1 })),
 
   async scanDevice() {
-    const { status } = get();
-    if (status === 'loading' || status === 'scanning') return;
+    if (get().status === 'scanning') return;
     set({ status: 'scanning' });
     try {
       if (Platform.OS !== 'android' || !MediaStore) {
@@ -52,7 +33,7 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
       }
 
       await indexTracks(await MediaStore.scan());
-      set({ ...(await getPreview()), status: 'ready' });
+      set((state) => ({ status: 'ready', revision: state.revision + 1 }));
     } catch (error) {
       const denied = error instanceof Error && 'code' in error && error.code === 'E_AUDIO_PERMISSION';
       set({ status: denied ? 'denied' : 'error' });

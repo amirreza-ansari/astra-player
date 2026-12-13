@@ -1,7 +1,7 @@
 import type { SQLBatchTuple } from '@op-engineering/op-sqlite';
 
 import type { TrackRow } from '../audio/NativeMediaStore';
-import type { Album, Artist, Track } from '../types/library';
+import type { Album, Artist, Collection, Playlist, Track } from '../types/library';
 import { getDatabase } from './schema';
 
 const fields = 'id, title, artist, album, duration, uri, albumArtUri, bitrate, mimeType, dateAdded';
@@ -26,34 +26,96 @@ export async function indexTracks(rows: TrackRow[]) {
   await db.executeBatch(batch);
 }
 
-async function select<Result>(sql: string, params: number[] = []): Promise<Result[]> {
+async function select<Result>(sql: string, params: (string | number)[] = []): Promise<Result[]> {
   const db = await getDatabase();
   const { rows } = await db.execute(sql, params);
   return rows as Result[];
 }
 
-export function getTracks(limit = -1) {
-  return select<Track>(`SELECT ${fields} FROM tracks ORDER BY title COLLATE NOCASE, id LIMIT ?`, [limit]);
+const matchesTrack = `(title LIKE ? ESCAPE '!' OR artist LIKE ? ESCAPE '!' OR album LIKE ? ESCAPE '!')`;
+
+function searchParams(query: string, includePlaylistName = false): string[] {
+  if (!query) return [];
+  const pattern = `%${query.replace(/[!%_]/g, '!$&')}%`;
+  return Array(includePlaylistName ? 4 : 3).fill(pattern);
 }
 
-export function getAlbums() {
+export function getTracks(query = '', collection?: Collection) {
+  const params = searchParams(query);
+  const filters = query ? [matchesTrack] : [];
+  let from = 'tracks';
+  let order = 'title COLLATE NOCASE, id';
+  if (collection?.kind === 'album') {
+    filters.push('album = ? AND artist = ?');
+    params.push(collection.album, collection.artist);
+  } else if (collection?.kind === 'artist') {
+    filters.push('artist = ?');
+    params.push(collection.artist);
+  } else if (collection?.kind === 'playlist') {
+    from += ' JOIN playlist_tracks ON trackId = tracks.id';
+    filters.push('playlistId = ?');
+    params.push(collection.id);
+    order = 'position';
+  }
+  const where = filters.length ? `WHERE ${filters.join(' AND ')}` : '';
+  return select<Track>(`SELECT ${fields} FROM ${from} ${where} ORDER BY ${order}`, params);
+}
+
+export function getAlbums(query = '') {
   return select<Album>(`
-    SELECT album, artist, MAX(albumArtUri) AS albumArtUri, COUNT(*) AS trackCount
-    FROM tracks GROUP BY album, artist ORDER BY album COLLATE NOCASE, artist COLLATE NOCASE
-  `);
+    SELECT 'album' AS kind, album, artist, MAX(albumArtUri) AS albumArtUri, COUNT(*) AS trackCount
+    FROM tracks GROUP BY album, artist
+    ${query ? `HAVING MAX(${matchesTrack})` : ''}
+    ORDER BY album COLLATE NOCASE, artist COLLATE NOCASE
+  `, searchParams(query));
 }
 
-export function getArtists() {
+export function getArtists(query = '') {
   return select<Artist>(`
-    SELECT artist, COUNT(*) AS trackCount, COUNT(DISTINCT album) AS albumCount
-    FROM tracks GROUP BY artist ORDER BY artist COLLATE NOCASE
-  `);
+    SELECT 'artist' AS kind, artist, COUNT(*) AS trackCount, COUNT(DISTINCT album) AS albumCount
+    FROM tracks GROUP BY artist
+    ${query ? `HAVING MAX(${matchesTrack})` : ''}
+    ORDER BY artist COLLATE NOCASE
+  `, searchParams(query));
 }
 
-export async function getPreview() {
-  const [counts, preview] = await Promise.all([
-    select<{ total: number }>('SELECT COUNT(*) AS total FROM tracks'),
-    getTracks(5),
+export function getPlaylists(query = '') {
+  return select<Playlist>(`
+    SELECT 'playlist' AS kind, playlists.id, name, COUNT(trackId) AS trackCount
+    FROM playlists LEFT JOIN playlist_tracks ON playlistId = playlists.id
+    LEFT JOIN tracks ON tracks.id = trackId
+    GROUP BY playlists.id
+    ${query ? `HAVING name LIKE ? ESCAPE '!' OR MAX(${matchesTrack})` : ''}
+    ORDER BY name COLLATE NOCASE, playlists.id
+  `, searchParams(query, true));
+}
+
+export async function createPlaylist(name: string, trackId?: string) {
+  const db = await getDatabase();
+  const batch: SQLBatchTuple[] = [
+    ['INSERT INTO playlists VALUES (lower(hex(randomblob(16))), ?, ?)', [name, Date.now()]],
+  ];
+  if (trackId) {
+    batch.push([
+      'INSERT INTO playlist_tracks SELECT id, ?, 0 FROM playlists WHERE rowid = last_insert_rowid()',
+      [trackId],
+    ]);
+  }
+  await db.executeBatch(batch);
+}
+
+export async function addToPlaylist(playlistId: string, trackId: string) {
+  const db = await getDatabase();
+  await db.execute(`
+    INSERT INTO playlist_tracks (playlistId, trackId, position)
+    SELECT ?1, ?2, COALESCE(MAX(position) + 1, 0) FROM playlist_tracks
+    WHERE playlistId = ?1 HAVING COUNT(CASE WHEN trackId = ?2 THEN 1 END) = 0
+  `, [playlistId, trackId]);
+}
+
+export async function removeFromPlaylist(playlistId: string, trackId: string) {
+  const db = await getDatabase();
+  await db.execute('DELETE FROM playlist_tracks WHERE playlistId = ? AND trackId = ?', [
+    playlistId, trackId,
   ]);
-  return { total: counts[0].total, preview };
 }

@@ -1,45 +1,49 @@
 import { Pressable, Text, View } from 'react-native';
-import { RepeatMode } from 'react-native-track-player';
+import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 
 import { usePlayerStore } from '../../store/usePlayerStore';
+import { Artwork } from '../common/Artwork';
+import { Icon } from '../common/Icon';
+import { PlaybackProgress, PlayPause } from './PlaybackControls';
 
-export function MiniPlayer() {
+export function MiniPlayer({ onOpen }: { onOpen: () => void }) {
   const track = usePlayerStore((state) => state.currentTrack);
-  const playing = usePlayerStore((state) => state.isPlaying);
-  const shuffle = usePlayerStore((state) => state.shuffle);
-  const repeat = usePlayerStore((state) => state.repeat);
   const error = usePlayerStore((state) => state.error);
-  const { pause, resume, skipToPrevious, skipToNext, toggleShuffle, toggleRepeat } = usePlayerStore.getState();
+  const swipeUp = usePanGesture({
+    activeOffsetY: -32,
+    failOffsetX: [-30, 30],
+    runOnJS: true,
+    onActivate: onOpen,
+  });
+
   if (!track && !error) return null;
 
   return (
-    <View className="border-t border-slate-800 bg-slate-900 px-5 pt-3">
-      {error && <Text accessibilityRole="alert" className="pb-2 text-sm text-slate-300">{error}</Text>}
+    <View className="mx-3 mb-2 mt-1 overflow-hidden rounded-2xl border border-slate-700 bg-slate-900">
+      {error && <Text accessibilityRole="alert" className="p-3 text-sm text-slate-300">{error}</Text>}
       {track && (
-        <>
-          <Text numberOfLines={1} className="text-center font-semibold text-slate-50">
-            {track.title} <Text className="font-normal text-slate-400">· {track.artist}</Text>
-          </Text>
-          <View className="flex-row items-center justify-between py-2">
-            <Pressable accessibilityRole="button" accessibilityState={{ selected: shuffle }} onPress={toggleShuffle} className="py-3">
-              <Text className={shuffle ? 'text-signal' : 'text-slate-400'}>Shuffle</Text>
-            </Pressable>
-            <Pressable accessibilityRole="button" accessibilityLabel="Previous song" onPress={skipToPrevious} className="p-3">
-              <Text className="font-medium text-slate-50">Prev</Text>
-            </Pressable>
-            <Pressable accessibilityRole="button" onPress={playing ? pause : resume} className="w-20 items-center rounded-full bg-signal py-3">
-              <Text className="font-semibold text-canvas">{playing ? 'Pause' : 'Play'}</Text>
-            </Pressable>
-            <Pressable accessibilityRole="button" accessibilityLabel="Next song" onPress={skipToNext} className="p-3">
-              <Text className="font-medium text-slate-50">Next</Text>
-            </Pressable>
-            <Pressable accessibilityRole="button" accessibilityState={{ selected: repeat !== RepeatMode.Off }} onPress={toggleRepeat} className="py-3">
-              <Text className={repeat === RepeatMode.Off ? 'text-slate-400' : 'text-signal'}>
-                {repeat === RepeatMode.Track ? 'Repeat 1' : 'Repeat'}
-              </Text>
-            </Pressable>
+        <GestureDetector gesture={swipeUp}>
+          <View>
+            <View className="flex-row items-center gap-3 px-3 py-2.5">
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Now playing: ${track.title} by ${track.artist}`}
+                accessibilityHint="Open full player"
+                className="flex-1 flex-row items-center gap-3"
+                onPress={onOpen}
+              >
+                <Artwork uri={track.albumArtUri} size={46} />
+                <View className="flex-1 gap-0.5">
+                  <Text numberOfLines={1} className="text-base font-semibold text-slate-50">{track.title}</Text>
+                  <Text numberOfLines={1} className="text-sm text-slate-400">{track.artist}</Text>
+                </View>
+                <Icon name="chevron-up" size={20} className="text-slate-400" />
+              </Pressable>
+              <PlayPause />
+            </View>
+            <PlaybackProgress duration={track.duration} />
           </View>
-        </>
+        </GestureDetector>
       )}
     </View>
   );
