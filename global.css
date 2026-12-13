@@ -1,0 +1,11 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --canvas: theme('colors.slate.950');
+    --orb-primary: theme('colors.cyan.300');
+    --orb-secondary: theme('colors.violet.400');
+  }
+}
