@@ -1,3 +1,12 @@
+import com.android.build.api.instrumentation.AsmClassVisitorFactory
+import com.android.build.api.instrumentation.ClassContext
+import com.android.build.api.instrumentation.ClassData
+import com.android.build.api.instrumentation.InstrumentationParameters
+import com.android.build.api.instrumentation.InstrumentationScope
+import org.objectweb.asm.ClassVisitor
+import org.objectweb.asm.MethodVisitor
+import org.objectweb.asm.Opcodes
+
 apply plugin: "com.android.application"
 apply plugin: "org.jetbrains.kotlin.android"
 apply plugin: "com.facebook.react"
@@ -61,6 +70,40 @@ react {
 
     /* Autolinking */
     autolinkLibrariesWithApp()
+}
+
+@groovy.transform.CompileStatic
+abstract class LegacyMediaControllerFix implements AsmClassVisitorFactory<InstrumentationParameters.None> {
+    @Override
+    boolean isInstrumentable(ClassData data) {
+        return data.className == 'androidx.media3.session.legacy.MediaSessionCompat$MediaSessionImplApi28'
+    }
+
+    @Override
+    ClassVisitor createClassVisitor(ClassContext context, ClassVisitor next) {
+        return new ClassVisitor(Opcodes.ASM9, next) {
+            @Override
+            MethodVisitor visitMethod(int access, String name, String descriptor, String signature, String[] exceptions) {
+                def method = super.visitMethod(access, name, descriptor, signature, exceptions)
+                if (name != 'getCurrentControllerInfo') return method
+                return new MethodVisitor(Opcodes.ASM9, method) {
+                    @Override
+                    void visitMethodInsn(int opcode, String owner, String target, String desc, boolean isInterface) {
+                        super.visitMethodInsn(opcode, owner, target, desc, isInterface)
+                        if (owner == 'android/media/session/MediaSession' && target == 'getCurrentControllerInfo') {
+                            String info = 'Landroid/media/session/MediaSessionManager$RemoteUserInfo;'
+                            super.visitMethodInsn(Opcodes.INVOKESTATIC, 'com/astra/offlineplayer/audio/ControllerInfo',
+                                'normalize', '(' + info + ')' + info, false)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+androidComponents.onVariants(androidComponents.selector().all()) { variant ->
+    variant.instrumentation.transformClassesWith(LegacyMediaControllerFix, InstrumentationScope.ALL) {}
 }
 
 /**

@@ -3,6 +3,7 @@ package com.astra.offlineplayer
 import android.app.Application
 import android.content.res.Configuration
 
+import com.astra.offlineplayer.library.MediaStorePackage
 import com.facebook.react.PackageList
 import com.facebook.react.ReactApplication
 import com.facebook.react.ReactNativeApplicationEntryPoint.loadReactNative
@@ -21,8 +22,7 @@ class MainApplication : Application(), ReactApplication {
       context = applicationContext,
       packageList =
         PackageList(this).packages.apply {
-          // Packages that cannot be autolinked yet can be added manually here, for example:
-          // add(MyReactNativePackage())
+          add(MediaStorePackage())
         }
     )
   }

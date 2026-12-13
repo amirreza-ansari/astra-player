@@ -21,5 +21,11 @@ allprojects {
   }
 }
 
+configure([project(':op-engineering_op-sqlite'), project(':react-native-track-player')]) {
+  buildscript.configurations.classpath.resolutionStrategy.force(
+    "com.android.tools.build:gradle:${com.android.Version.ANDROID_GRADLE_PLUGIN_VERSION}"
+  )
+}
+
 apply plugin: "expo-root-project"
 apply plugin: "com.facebook.react.rootproject"

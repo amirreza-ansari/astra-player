@@ -1,0 +1,38 @@
+diff --git a/node_modules/react-native-track-player/android/build.gradle b/node_modules/react-native-track-player/android/build.gradle
+index 763583c..6fd4e67 100644
+--- a/node_modules/react-native-track-player/android/build.gradle
++++ b/node_modules/react-native-track-player/android/build.gradle
+@@ -101,7 +101,6 @@ dependencies {
+   implementation 'io.coil-kt:coil:2.4.0'
+   api 'com.jakewharton.timber:timber:5.0.1'
+ 
+-  implementation 'androidx.test:rules:1.6.1'
+   implementation 'jp.wasabeef.transformers:coil:1.0.6'
+ }
+ 
+diff --git a/node_modules/react-native-track-player/android/src/main/java/com/doublesymmetry/trackplayer/service/MusicService.kt b/node_modules/react-native-track-player/android/src/main/java/com/doublesymmetry/trackplayer/service/MusicService.kt
+index b495b5a..33d6483 100644
+--- a/node_modules/react-native-track-player/android/src/main/java/com/doublesymmetry/trackplayer/service/MusicService.kt
++++ b/node_modules/react-native-track-player/android/src/main/java/com/doublesymmetry/trackplayer/service/MusicService.kt
+@@ -206,7 +206,7 @@ class MusicService : HeadlessJsMediaService() {
+             handleAudioFocus = playerOptions?.getBoolean(AUTO_HANDLE_INTERRUPTIONS) ?: true,
+             interceptPlayerActionsTriggeredExternally = true,
+             skipSilence = playerOptions?.getBoolean(SKIP_SILENCE) ?: false,
+-            wakeMode = playerOptions?.getInt(WAKE_MODE, 0) ?: 0
++            wakeMode = playerOptions?.getDouble(WAKE_MODE, 0.0)?.toInt() ?: 0
+         )
+         player = QueuedAudioPlayer(this@MusicService, options)
+         fakePlayer.release()
+@@ -707,12 +707,6 @@ class MusicService : HeadlessJsMediaService() {
+         return super.onUnbind(intent)
+     }
+ 
+-    override fun onUpdateNotification(session: MediaSession, startInForegroundRequired: Boolean) {
+-        // https://github.com/androidx/media/issues/843#issuecomment-1860555950
+-        super.onUpdateNotification(session, true)
+-    }
+-
+-    @MainThread
+     override fun onTaskRemoved(rootIntent: Intent?) {
+         onUnbind(rootIntent)
+         Timber.d("isInitialized = ${::player.isInitialized}, appKilledPlaybackBehavior = $appKilledPlaybackBehavior")
