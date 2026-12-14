@@ -1,7 +1,7 @@
 import { createMMKV, type MMKV } from 'react-native-mmkv';
 import { create } from 'zustand';
 
-import NativeDsp, { type DspCapabilities } from '../audio/dsp/NativeDsp';
+import NativeDsp, { type DspCapabilities, type Tuning } from '../audio/dsp/NativeDsp';
 
 const presets = {
   Flat:           [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
@@ -26,6 +26,8 @@ interface DspSettings {
 }
 
 interface DspState {
+  tuning: Tuning;
+  tune: (change: Partial<Tuning>) => void;
   settings: DspSettings;
   capabilities: DspCapabilities | null;
   storageError: boolean;
@@ -35,6 +37,7 @@ interface DspState {
   setStrength: (effect: Strength, value: number, save: boolean) => void;
 }
 
+export const neutralTuning: Tuning = { speed: 1, semitones: 0, vinyl: false };
 const defaults: DspSettings = {
   enabled: false, levels: presets.Flat, bassBoost: 0, virtualizer: 0, preset: 'Flat',
 };
@@ -84,6 +87,20 @@ export const useDspStore = create<DspState>((set, get) => {
   }
 
   return {
+    tuning: neutralTuning,
+    tune: (change) => {
+      const previous = get().tuning;
+      const { speed, semitones, vinyl } = { ...previous, ...change };
+      if (!NativeDsp || !Number.isFinite(speed) || !Number.isFinite(semitones)) return;
+      const next = {
+        speed: Math.min(2.5, Math.max(0.5, Math.round(speed * 100) / 100)),
+        semitones: Math.min(12, Math.max(-12, Math.round(semitones * 100) / 100)),
+        vinyl,
+      };
+      if (previous.speed === next.speed && previous.semitones === next.semitones && previous.vinyl === vinyl) return;
+      set({ tuning: next });
+      NativeDsp.setTuning(next.speed, next.semitones, vinyl);
+    },
     settings: restore(),
     capabilities: null,
     storageError: !storage,
@@ -102,6 +119,8 @@ export const useDspStore = create<DspState>((set, get) => {
 });
 
 export function initializeDsp() {
+  NativeDsp?.onTuningSession((tuning) => useDspStore.setState({ tuning }));
+  NativeDsp?.observeTuning();
   NativeDsp?.onCapabilitiesChanged((capabilities) => {
     useDspStore.setState({ capabilities: capabilities.connected ? capabilities : null });
   });

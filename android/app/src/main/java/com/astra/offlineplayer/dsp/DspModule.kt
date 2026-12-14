@@ -10,6 +10,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 
@@ -51,6 +52,22 @@ class DspModule(context: ReactApplicationContext) : NativeDspSpec(context) {
         }
       }
     }
+  }
+
+  override fun observeTuning() {
+    worker.launch {
+      MusicService.tuning.distinctUntilChangedBy { it != null }.collect { tuning ->
+        emitOnTuningSession(Arguments.createMap().apply {
+          putDouble("speed", tuning?.speed ?: 1.0)
+          putDouble("semitones", tuning?.semitones ?: 0.0)
+          putBoolean("vinyl", tuning?.vinyl ?: false)
+        })
+      }
+    }
+  }
+
+  override fun setTuning(speed: Double, semitones: Double, vinyl: Boolean) {
+    MusicService.setTuning(speed, semitones, vinyl)
   }
 
   override fun configure(enabled: Boolean, levels: ReadableArray, bassBoost: Double, virtualizer: Double) {

@@ -12,6 +12,7 @@ interface SliderProps {
   min: number;
   max: number;
   step: number;
+  neutral?: number;
   vertical?: boolean;
   scroll: ReturnType<typeof useNativeGesture>;
   onChange: (value: number, save: boolean) => void;
@@ -20,7 +21,7 @@ interface SliderProps {
 const radius = 9;
 
 export function DspSlider({
-  label, description, value, min, max, step, vertical = false, scroll, onChange,
+  label, description, value, min, max, step, neutral, vertical = false, scroll, onChange,
 }: SliderProps) {
   const length = useSharedValue(0);
   const preview = useSharedValue<number | null>(null);
@@ -107,6 +108,12 @@ export function DspSlider({
             className={vertical ? 'w-full rounded-full bg-signal' : 'h-full rounded-full bg-signal'}
             style={fill}
           />
+          {neutral !== undefined && (
+            <View
+              className="absolute -top-1 h-3 w-0.5 rounded-full bg-white"
+              style={{ left: `${100 * (neutral - min) / (max - min)}%` }}
+            />
+          )}
         </View>
         <Animated.View
           className={vertical

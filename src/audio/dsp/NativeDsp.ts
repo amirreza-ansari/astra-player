@@ -14,7 +14,16 @@ export type DspCapabilities = {
   virtualizer: boolean;
 };
 
+export type Tuning = {
+  speed: number;
+  semitones: number;
+  vinyl: boolean;
+};
+
 export interface Spec extends TurboModule {
+  setTuning(speed: number, semitones: number, vinyl: boolean): void;
+  observeTuning(): void;
+  readonly onTuningSession: CodegenTypes.EventEmitter<Tuning>;
   configure(enabled: boolean, levels: number[], bassBoost: number, virtualizer: number): void;
   readonly onCapabilitiesChanged: CodegenTypes.EventEmitter<DspCapabilities>;
 }

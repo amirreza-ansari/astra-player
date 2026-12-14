@@ -11,19 +11,37 @@ index 763583c..6fd4e67 100644
  }
  
 diff --git a/node_modules/react-native-track-player/android/src/main/java/com/doublesymmetry/trackplayer/service/MusicService.kt b/node_modules/react-native-track-player/android/src/main/java/com/doublesymmetry/trackplayer/service/MusicService.kt
-index b495b5a..04f27b3 100644
 --- a/node_modules/react-native-track-player/android/src/main/java/com/doublesymmetry/trackplayer/service/MusicService.kt
 +++ b/node_modules/react-native-track-player/android/src/main/java/com/doublesymmetry/trackplayer/service/MusicService.kt
-@@ -50,6 +50,8 @@ import com.google.common.collect.ImmutableList
+@@ -15,6 +15,7 @@
+ import androidx.annotation.OptIn
+ import androidx.media.utils.MediaConstants
+ import androidx.media3.common.C
++import androidx.media3.common.PlaybackParameters
+ import androidx.media3.common.Player
+ import androidx.media3.common.util.UnstableApi
+ import androidx.media3.session.CacheBitmapLoader
+@@ -50,7 +51,11 @@
  import com.google.common.util.concurrent.Futures
  import com.google.common.util.concurrent.ListenableFuture
  import kotlinx.coroutines.*
 +import kotlinx.coroutines.flow.MutableStateFlow
 +import kotlinx.coroutines.flow.asStateFlow
  import kotlinx.coroutines.flow.flow
++import kotlinx.coroutines.flow.update
++import kotlin.math.pow
  import timber.log.Timber
  import java.util.concurrent.TimeUnit
-@@ -206,9 +208,15 @@ class MusicService : HeadlessJsMediaService() {
+ import kotlin.system.exitProcess
+@@ -64,6 +69,7 @@
+     private lateinit var fakePlayer: ExoPlayer
+     private lateinit var mediaSession: MediaLibrarySession
+     private var progressUpdateJob: Job? = null
++    private var tuningJob: Job? = null
+     private var sessionCommands: SessionCommands? = null
+     private var playerCommands: Player.Commands? = null
+     private var customLayout: List<CommandButton> = listOf()
+@@ -206,9 +212,28 @@
              handleAudioFocus = playerOptions?.getBoolean(AUTO_HANDLE_INTERRUPTIONS) ?: true,
              interceptPlayerActionsTriggeredExternally = true,
              skipSilence = playerOptions?.getBoolean(SKIP_SILENCE) ?: false,
@@ -31,6 +49,19 @@ index b495b5a..04f27b3 100644
 +            wakeMode = playerOptions?.getDouble(WAKE_MODE, 0.0)?.toInt() ?: 0
          )
          player = QueuedAudioPlayer(this@MusicService, options)
++        requestedTuning.value = Tuning()
++        tuningJob = scope.launch {
++            requestedTuning.collect { tuning ->
++                if (tuning == null) return@collect
++                val speed = tuning.speed.toFloat()
++                val pitch = if (tuning.vinyl) speed else 2.0.pow(tuning.semitones / 12.0).toFloat()
++                val parameters = PlaybackParameters(speed, pitch)
++                if (player.exoPlayer.playbackParameters != parameters) {
++                    player.exoPlayer.playbackParameters = parameters
++                }
++                delay(32)
++            }
++        }
 +        player.exoPlayer.addListener(object : Player.Listener {
 +            override fun onAudioSessionIdChanged(audioSessionId: Int) {
 +                activeAudioSession.value = audioSessionId
@@ -40,7 +71,7 @@ index b495b5a..04f27b3 100644
          fakePlayer.release()
          mediaSession.player = player.forwardingPlayer
          observeEvents()
-@@ -707,12 +715,6 @@ class MusicService : HeadlessJsMediaService() {
+@@ -707,12 +732,6 @@
          return super.onUnbind(intent)
      }
  
@@ -53,16 +84,28 @@ index b495b5a..04f27b3 100644
      override fun onTaskRemoved(rootIntent: Intent?) {
          onUnbind(rootIntent)
          Timber.d("isInitialized = ${::player.isInitialized}, appKilledPlaybackBehavior = $appKilledPlaybackBehavior")
-@@ -793,6 +795,7 @@ class MusicService : HeadlessJsMediaService() {
+@@ -793,6 +812,9 @@
      @MainThread
      override fun onDestroy() {
++        tuningJob?.cancel()
++        requestedTuning.value = null
          if (::player.isInitialized) {
 +            activeAudioSession.value = C.AUDIO_SESSION_ID_UNSET
              Timber.d("Releasing media session and destroying player")
              mediaSession.release()
              player.destroy()
-@@ -985,4 +988,7 @@ class MusicService : HeadlessJsMediaService() {
+@@ -985,4 +1007,17 @@
++    data class Tuning(val speed: Double = 1.0, val semitones: Double = 0.0, val vinyl: Boolean = false)
++
      companion object {
++        private val requestedTuning = MutableStateFlow<Tuning?>(null)
++        val tuning = requestedTuning.asStateFlow()
++
++        fun setTuning(speed: Double, semitones: Double, vinyl: Boolean) {
++            if (speed !in 0.5..2.5 || semitones !in -12.0..12.0) return
++            requestedTuning.update { current -> current?.let { Tuning(speed, semitones, vinyl) } }
++        }
++
 +        private val activeAudioSession = MutableStateFlow(C.AUDIO_SESSION_ID_UNSET)
 +        val audioSessionId = activeAudioSession.asStateFlow()
 +

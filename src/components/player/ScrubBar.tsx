@@ -4,11 +4,12 @@ import {
   GestureDetector, useCompetingGestures, usePanGesture, useTapGesture,
 } from 'react-native-gesture-handler';
 import Animated, {
-  clamp, Easing, type SharedValue, useAnimatedProps, useAnimatedStyle, useDerivedValue,
+  cancelAnimation, clamp, Easing, type SharedValue, useAnimatedProps, useAnimatedStyle, useDerivedValue,
   useReducedMotion, useSharedValue, withTiming,
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
+import { useDspStore } from '../../store/useDspStore';
 import { usePlayerStore } from '../../store/usePlayerStore';
 import { formatDuration } from '../../utils/library';
 
@@ -36,19 +37,24 @@ function TimeLabel({ time, remaining }: { time: SharedValue<number>; remaining?:
 export function ScrubBar({ duration, trackId }: { duration: number; trackId: string }) {
   const position = usePlayerStore((state) => state.position);
   const playing = usePlayerStore((state) => state.isPlaying);
+  const speed = useDspStore((state) => state.tuning.speed);
   const reducedMotion = useReducedMotion();
   const width = useSharedValue(0);
   const playback = useSharedValue(position * 1000);
   const preview = useSharedValue(-1);
 
   useEffect(() => {
-    const elapsed = clamp(position * 1000, 0, duration);
-    playback.value = elapsed;
-    if (playing && !reducedMotion && elapsed < duration) {
-      const step = Math.min(1000, duration - elapsed);
-      playback.value = withTiming(elapsed + step, { duration: step, easing: Easing.linear });
+    playback.value = clamp(position * 1000, 0, duration);
+  }, [duration, playback, position]);
+
+  useEffect(() => {
+    if (!playing || reducedMotion) return;
+    const remainingMs = duration - playback.value;
+    if (remainingMs > 0) {
+      playback.value = withTiming(duration, { duration: remainingMs / speed, easing: Easing.linear });
     }
-  }, [duration, playback, playing, position, reducedMotion]);
+    return () => cancelAnimation(playback);
+  }, [duration, playback, playing, position, reducedMotion, speed]);
 
   const elapsed = useDerivedValue(() => preview.value >= 0 ? preview.value : playback.value);
   const remaining = useDerivedValue(() => Math.max(0, duration - elapsed.value));
@@ -73,8 +79,7 @@ export function ScrubBar({ duration, trackId }: { duration: number; trackId: str
   function commit(coordinate: number) {
     'worklet';
     if (width.value <= 0) return;
-    playback.value = target(coordinate);
-    scheduleOnRN(seek, playback.value);
+    scheduleOnRN(seek, target(coordinate));
   }
 
   const pan = usePanGesture({

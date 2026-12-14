@@ -28,6 +28,7 @@ export function configurePlayback(shuffle: boolean) {
     android: {
       appKilledPlaybackBehavior: AppKilledPlaybackBehavior.ContinuePlayback,
       alwaysPauseOnInterruption: false,
+      audioOffload: false,
       shuffle,
     },
     capabilities,

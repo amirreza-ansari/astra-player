@@ -37,13 +37,37 @@ available range and marks unsupported effects as unavailable. To check
 restoration, choose a preset, adjust both strengths, restart the app, and
 play a song before opening EQ again.
 
+Tap the speedometer beside **EQ** to open **Pitch & Tempo**. Drag the
+sliders or use the ± buttons for 0.01× speed and 0.01 semitone steps.
+Tempo (0.50×–2.50×) and key (−12 to +12 semitones) are independent of
+each other and the EQ switch. **Vinyl Turntable** makes pitch follow
+speed, from −12 semitones at 0.50× to +15.86 at 2.50×. Turn it off to
+restore the previous key. **Reset** restores 1×, zero semitones and
+unlinked controls. Tuning lasts across tracks and background playback
+until the playback service is destroyed.
+
 Now Playing uses the original embedded cover when available, then tries
 MediaStore album art. Android samples a small copy on a worker thread.
 Skia blends the previous background into the new radial gradient over
-500 ms. The pulse button switches between the cover and Orbital Pulse.
-When artwork is missing, the visualizer takes its place and the button
-pauses or resumes its animation. Reduced motion disables automatic
-scrolling of long titles and artists and starts the visualizer paused.
+500 ms. Missing artwork falls back to Orbital Pulse. Reduced motion
+stops the orb and title scrolling and softens live visualization.
+
+Tap the pulse button to enable live visualization. Android requires
+microphone permission for its Visualizer API. AstraPlayer uses only
+its own playback session and never records or saves audio. Denying
+permission leaves the cover or orb available. Tap the visualization to
+cycle through neon bars, oscilloscope and artwork halo; tap the header
+button again to exit. Capture stops while paused, minimized, behind an
+effects panel or in the background.
+
+Android delivers waveform and FFT callbacks at a device-specific rate.
+A native worker processes them, and a UI worklet reads the latest frame
+through JSI for Skia to interpolate at the display refresh rate. To check
+performance, use a release build and compare frame timing in a system
+trace at 60 Hz and 120 Hz where available. Check for audio underruns
+in logcat during rapid slider changes, track skips and output changes.
+With a local 440 Hz tone, 0.5× tempo should retain 440 Hz, +12 semitones
+should give 880 Hz, and 0.5× Vinyl should give 220 Hz.
 
 TrackPlayer runs Media3 in a foreground service. Its Android media session
 supplies the title, artist, available local artwork, transport controls and
@@ -54,8 +78,9 @@ seeks use seconds; the library stores durations in milliseconds.
 The pinned TrackPlayer nightly includes both the TurboModule and Media3.
 `npm ci` applies the Android patch in `patches/`: it reads React Native's
 numeric wake mode correctly, lets Media3 leave the foreground when idle,
-exposes ExoPlayer's audio session changes to the DSP module, and excludes
-a test dependency from the app.
+exposes ExoPlayer's audio session changes to DSP and visualization, applies
+speed and pitch together on the player thread, and excludes a test
+dependency from the app.
 
 On Android 11, some media buttons arrive with an empty controller package.
 Media3 1.8 throws before dispatching them (AndroidX Media issue #3214).

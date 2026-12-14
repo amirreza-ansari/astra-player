@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Image, Pressable, Text, View } from 'react-native';
+import { useCallback, useState } from 'react';
+import { Image, PermissionsAndroid, Pressable, Text, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { RepeatMode } from 'react-native-track-player';
@@ -9,8 +9,10 @@ import { Icon } from '../components/common/Icon';
 import { AmbientBackground } from '../components/player/AmbientBackground';
 import { Marquee } from '../components/player/Marquee';
 import { OutputIndicator } from '../components/player/OutputIndicator';
+import { PitchTempoModal } from '../components/player/PitchTempoModal';
 import { PlayPause } from '../components/player/PlaybackControls';
 import { ScrubBar } from '../components/player/ScrubBar';
+import { AudioVisualizer } from '../components/visualizer/AudioVisualizer';
 import { PulseOrb } from '../components/visualizer/PulseOrb';
 import { useDspStore } from '../store/useDspStore';
 import { usePlayerStore } from '../store/usePlayerStore';
@@ -78,13 +80,50 @@ export function PlayerScreen({ palette, cover, onMinimize }: PlayerProps) {
   const reducedMotion = useReducedMotion();
   const [size, setSize] = useState(0);
   const [visualizer, setVisualizer] = useState(false);
+  const [captureError, setCaptureError] = useState<string>();
+  const [requesting, setRequesting] = useState(false);
+  const [pitchTempo, setPitchTempo] = useState(false);
+  const tuned = useDspStore(({ tuning }) => tuning.vinyl || tuning.speed !== 1 || tuning.semitones !== 0);
   const [equalizer, setEqualizer] = useState(false);
   const effectsEnabled = useDspStore((state) => state.settings.enabled && !!state.capabilities &&
     (state.capabilities.bands.length > 0 || state.capabilities.bassBoost || state.capabilities.virtualizer));
-  const [paused, setPaused] = useState(reducedMotion);
   const [failedCover, setFailedCover] = useState<string>();
   const hasCover = !!cover && cover !== failedCover;
-  const showOrb = visualizer || !hasCover;
+  const captureFailed = useCallback((reason: string) => {
+    setVisualizer(false);
+    setCaptureError(reason);
+  }, []);
+
+  async function toggleVisualizer() {
+    setCaptureError(undefined);
+    if (visualizer) {
+      setVisualizer(false);
+      return;
+    }
+    setRequesting(true);
+    try {
+      const permission = PermissionsAndroid.PERMISSIONS.RECORD_AUDIO;
+      if (!await PermissionsAndroid.check(permission)) {
+        const result = await PermissionsAndroid.request(permission, {
+          title: 'Enable music visualization',
+          message: 'Android requires microphone permission to visualize this player’s audio. Nothing is saved or sent.',
+          buttonPositive: 'Continue',
+          buttonNegative: 'Cancel',
+        });
+        if (result !== PermissionsAndroid.RESULTS.GRANTED) {
+          captureFailed(result === PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN
+            ? 'Allow microphone access in app settings to use the visualizer.'
+            : 'Audio permission is needed for visualization.');
+          return;
+        }
+      }
+      setVisualizer(true);
+    } catch {
+      captureFailed('Couldn’t request audio permission.');
+    } finally {
+      setRequesting(false);
+    }
+  }
   if (!track) return null;
 
   return (
@@ -108,24 +147,16 @@ export function PlayerScreen({ palette, cover, onMinimize }: PlayerProps) {
             </View>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={hasCover
-                ? visualizer ? 'Show album artwork' : 'Show visualizer'
-                : paused ? 'Resume visualizer' : 'Pause visualizer'}
-              accessibilityState={{ selected: showOrb && !paused }}
+              accessibilityLabel={visualizer ? 'Hide visualizer' : 'Show visualizer'}
+              accessibilityState={{ selected: visualizer }}
+              disabled={requesting}
               className="p-3 active:opacity-60"
-              onPress={() => {
-                if (hasCover) {
-                  setVisualizer(!visualizer);
-                  setPaused(false);
-                } else {
-                  setPaused(!paused);
-                }
-              }}
+              onPress={toggleVisualizer}
             >
               <Icon
-                name={hasCover && visualizer ? 'image-outline' : 'pulse'}
+                name={visualizer ? 'image-outline' : 'pulse'}
                 size={25}
-                className={showOrb && !paused ? 'text-signal' : 'text-white'}
+                className={visualizer ? 'text-signal' : 'text-white'}
               />
             </Pressable>
           </View>
@@ -133,8 +164,17 @@ export function PlayerScreen({ palette, cover, onMinimize }: PlayerProps) {
             className="my-4 flex-1 items-center justify-center"
             onLayout={({ nativeEvent: { layout } }) => setSize(Math.min(layout.width, layout.height))}
           >
-            {size > 0 && (showOrb ? (
-              <PulseOrb size={size} paused={paused || !playing} />
+            {size > 0 && (visualizer ? (
+              <AudioVisualizer
+                size={size}
+                playing={playing && !pitchTempo && !equalizer}
+                palette={palette}
+                cover={hasCover ? cover : undefined}
+                onCoverError={() => setFailedCover(cover)}
+                onError={captureFailed}
+              />
+            ) : !hasCover ? (
+              <PulseOrb size={size} paused={reducedMotion || !playing || pitchTempo || equalizer} />
             ) : (
               <View
                 className="overflow-hidden rounded-2xl bg-canvas shadow-2xl"
@@ -153,7 +193,9 @@ export function PlayerScreen({ palette, cover, onMinimize }: PlayerProps) {
               </View>
             ))}
           </View>
-          {error && <Text accessibilityRole="alert" className="pb-2 text-center text-slate-300">{error}</Text>}
+          {(error || captureError) && (
+            <Text accessibilityRole="alert" className="pb-2 text-center text-slate-300">{error || captureError}</Text>
+          )}
           <View className="mb-2 gap-1">
             <Marquee title text={track.title} />
             <Marquee text={track.artist} />
@@ -164,6 +206,15 @@ export function PlayerScreen({ palette, cover, onMinimize }: PlayerProps) {
             <View className="flex-1">
               <OutputIndicator />
             </View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Open pitch and tempo"
+              accessibilityState={{ selected: tuned }}
+              onPress={() => setPitchTempo(true)}
+              className="h-12 w-12 items-center justify-center active:opacity-60"
+            >
+              <Icon name="speedometer-outline" size={23} className={tuned ? 'text-signal' : 'text-white'} />
+            </Pressable>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Open equalizer"
@@ -177,6 +228,7 @@ export function PlayerScreen({ palette, cover, onMinimize }: PlayerProps) {
         </View>
       </SafeAreaView>
       {equalizer && <EqualizerScreen palette={palette} onClose={() => setEqualizer(false)} />}
+      {pitchTempo && <PitchTempoModal palette={palette} onClose={() => setPitchTempo(false)} />}
     </View>
   );
 }
