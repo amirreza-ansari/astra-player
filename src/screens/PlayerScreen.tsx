@@ -12,7 +12,9 @@ import { OutputIndicator } from '../components/player/OutputIndicator';
 import { PlayPause } from '../components/player/PlaybackControls';
 import { ScrubBar } from '../components/player/ScrubBar';
 import { PulseOrb } from '../components/visualizer/PulseOrb';
+import { useDspStore } from '../store/useDspStore';
 import { usePlayerStore } from '../store/usePlayerStore';
+import { EqualizerScreen } from './EqualizerScreen';
 
 interface PlayerProps {
   palette?: PlayerArtwork | null;
@@ -76,6 +78,9 @@ export function PlayerScreen({ palette, cover, onMinimize }: PlayerProps) {
   const reducedMotion = useReducedMotion();
   const [size, setSize] = useState(0);
   const [visualizer, setVisualizer] = useState(false);
+  const [equalizer, setEqualizer] = useState(false);
+  const effectsEnabled = useDspStore((state) => state.settings.enabled && !!state.capabilities &&
+    (state.capabilities.bands.length > 0 || state.capabilities.bassBoost || state.capabilities.virtualizer));
   const [paused, setPaused] = useState(reducedMotion);
   const [failedCover, setFailedCover] = useState<string>();
   const hasCover = !!cover && cover !== failedCover;
@@ -155,11 +160,23 @@ export function PlayerScreen({ palette, cover, onMinimize }: PlayerProps) {
           </View>
           <ScrubBar key={track.id} trackId={track.id} duration={track.duration} />
           <Transport />
-          <View className="mt-6 border-t border-white/10 pt-2">
-            <OutputIndicator />
+          <View className="mt-6 flex-row items-center gap-3 border-t border-white/10 pt-2">
+            <View className="flex-1">
+              <OutputIndicator />
+            </View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Open equalizer"
+              onPress={() => setEqualizer(true)}
+              className="h-12 flex-row items-center gap-1 pl-2 active:opacity-60"
+            >
+              <Icon name="options-outline" size={20} className={effectsEnabled ? 'text-signal' : 'text-white'} />
+              <Text className={effectsEnabled ? 'font-bold text-signal' : 'font-bold text-white'}>EQ</Text>
+            </Pressable>
           </View>
         </View>
       </SafeAreaView>
+      {equalizer && <EqualizerScreen palette={palette} onClose={() => setEqualizer(false)} />}
     </View>
   );
 }

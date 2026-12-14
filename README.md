@@ -24,6 +24,19 @@ to return to the same library view. Tap or drag the seek bar to preview
 elapsed and remaining time. Dragging commits a single seek on release.
 The bottom row shows Android's selected audio route and media volume.
 
+Tap **EQ** in Now Playing and turn on **Enable audio effects**. Pick Flat,
+Heavy Bass, Rock, Electronic, Vocal, Acoustic, or Club. Move a band to make
+a Custom curve. Bass Boost and 3D Virtualizer are independent of the curve.
+The switch bypasses all three effects without resetting them. Settings
+are saved locally in MMKV and reapplied when playback starts or Android
+changes the audio session.
+
+The equalizer uses Android AudioFx's fixed center frequencies (typically
+ten or five bands), with up to ±15 dB of gain. The panel shows the
+available range and marks unsupported effects as unavailable. To check
+restoration, choose a preset, adjust both strengths, restart the app, and
+play a song before opening EQ again.
+
 Now Playing uses the original embedded cover when available, then tries
 MediaStore album art. Android samples a small copy on a worker thread.
 Skia blends the previous background into the new radial gradient over
@@ -41,7 +54,8 @@ seeks use seconds; the library stores durations in milliseconds.
 The pinned TrackPlayer nightly includes both the TurboModule and Media3.
 `npm ci` applies the Android patch in `patches/`: it reads React Native's
 numeric wake mode correctly, lets Media3 leave the foreground when idle,
-and excludes a test dependency from the app.
+exposes ExoPlayer's audio session changes to the DSP module, and excludes
+a test dependency from the app.
 
 On Android 11, some media buttons arrive with an empty controller package.
 Media3 1.8 throws before dispatching them (AndroidX Media issue #3214).

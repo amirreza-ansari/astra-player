@@ -1,6 +1,7 @@
 package com.astra.offlineplayer.library
 
 import com.astra.offlineplayer.audio.AudioOutput
+import com.astra.offlineplayer.dsp.DspModule
 import com.facebook.react.BaseReactPackage
 import com.facebook.react.bridge.NativeModule
 import com.facebook.react.bridge.ReactApplicationContext
@@ -11,6 +12,7 @@ class MediaStorePackage : BaseReactPackage() {
   override fun getModule(name: String, reactContext: ReactApplicationContext): NativeModule? = when (name) {
     NativeMediaStoreSpec.NAME -> MediaStoreScanner(reactContext)
     NativeAudioOutputSpec.NAME -> AudioOutput(reactContext)
+    NativeDspSpec.NAME -> DspModule(reactContext)
     else -> null
   }
 
@@ -18,6 +20,7 @@ class MediaStorePackage : BaseReactPackage() {
     mapOf(
       NativeMediaStoreSpec.NAME to MediaStoreScanner::class.java.name,
       NativeAudioOutputSpec.NAME to AudioOutput::class.java.name,
+      NativeDspSpec.NAME to DspModule::class.java.name,
     ).mapValues { (name, className) ->
       ReactModuleInfo(
         name, className,

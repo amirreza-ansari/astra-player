@@ -11,10 +11,19 @@ index 763583c..6fd4e67 100644
  }
  
 diff --git a/node_modules/react-native-track-player/android/src/main/java/com/doublesymmetry/trackplayer/service/MusicService.kt b/node_modules/react-native-track-player/android/src/main/java/com/doublesymmetry/trackplayer/service/MusicService.kt
-index b495b5a..33d6483 100644
+index b495b5a..04f27b3 100644
 --- a/node_modules/react-native-track-player/android/src/main/java/com/doublesymmetry/trackplayer/service/MusicService.kt
 +++ b/node_modules/react-native-track-player/android/src/main/java/com/doublesymmetry/trackplayer/service/MusicService.kt
-@@ -206,7 +206,7 @@ class MusicService : HeadlessJsMediaService() {
+@@ -50,6 +50,8 @@ import com.google.common.collect.ImmutableList
+ import com.google.common.util.concurrent.Futures
+ import com.google.common.util.concurrent.ListenableFuture
+ import kotlinx.coroutines.*
++import kotlinx.coroutines.flow.MutableStateFlow
++import kotlinx.coroutines.flow.asStateFlow
+ import kotlinx.coroutines.flow.flow
+ import timber.log.Timber
+ import java.util.concurrent.TimeUnit
+@@ -206,9 +208,15 @@ class MusicService : HeadlessJsMediaService() {
              handleAudioFocus = playerOptions?.getBoolean(AUTO_HANDLE_INTERRUPTIONS) ?: true,
              interceptPlayerActionsTriggeredExternally = true,
              skipSilence = playerOptions?.getBoolean(SKIP_SILENCE) ?: false,
@@ -22,8 +31,16 @@ index b495b5a..33d6483 100644
 +            wakeMode = playerOptions?.getDouble(WAKE_MODE, 0.0)?.toInt() ?: 0
          )
          player = QueuedAudioPlayer(this@MusicService, options)
++        player.exoPlayer.addListener(object : Player.Listener {
++            override fun onAudioSessionIdChanged(audioSessionId: Int) {
++                activeAudioSession.value = audioSessionId
++            }
++        })
++        activeAudioSession.value = player.exoPlayer.audioSessionId
          fakePlayer.release()
-@@ -707,12 +707,6 @@ class MusicService : HeadlessJsMediaService() {
+         mediaSession.player = player.forwardingPlayer
+         observeEvents()
+@@ -707,12 +715,6 @@ class MusicService : HeadlessJsMediaService() {
          return super.onUnbind(intent)
      }
  
@@ -36,3 +53,19 @@ index b495b5a..33d6483 100644
      override fun onTaskRemoved(rootIntent: Intent?) {
          onUnbind(rootIntent)
          Timber.d("isInitialized = ${::player.isInitialized}, appKilledPlaybackBehavior = $appKilledPlaybackBehavior")
+@@ -793,6 +795,7 @@ class MusicService : HeadlessJsMediaService() {
+     @MainThread
+     override fun onDestroy() {
+         if (::player.isInitialized) {
++            activeAudioSession.value = C.AUDIO_SESSION_ID_UNSET
+             Timber.d("Releasing media session and destroying player")
+             mediaSession.release()
+             player.destroy()
+@@ -985,4 +988,7 @@ class MusicService : HeadlessJsMediaService() {
+     companion object {
++        private val activeAudioSession = MutableStateFlow(C.AUDIO_SESSION_ID_UNSET)
++        val audioSessionId = activeAudioSession.asStateFlow()
++
+         const val EMPTY_NOTIFICATION_ID = 1
+         const val STATE_KEY = "state"
+         const val ERROR_KEY = "error"

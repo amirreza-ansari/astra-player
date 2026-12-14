@@ -1,5 +1,6 @@
 import TrackPlayer, { Event, State } from 'react-native-track-player';
 
+import { initializeDsp } from '../store/useDspStore';
 import { usePlayerStore } from '../store/usePlayerStore';
 
 let listening = false;
@@ -7,6 +8,7 @@ let listening = false;
 export async function playbackService() {
   if (listening) return;
   listening = true;
+  initializeDsp();
   const { getState, setState } = usePlayerStore;
   const { pause, resume, seekTo, skipToNext, skipToPrevious } = getState();
 
