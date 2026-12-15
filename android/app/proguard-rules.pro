@@ -11,4 +11,9 @@
 -keep class com.swmansion.reanimated.** { *; }
 -keep class com.facebook.react.turbomodule.** { *; }
 
-# Add any project specific keep options here:
+-keep,includedescriptorclasses class com.reactnative.skia.** { native <methods>; }
+-keepclassmembers class com.reactnative.skia.** { @com.facebook.proguard.annotations.DoNotStrip *; }
+-keep,includedescriptorclasses class com.astra.offlineplayer.dsp.VisualizerModule { native <methods>; }
+-keepclasseswithmembernames,includedescriptorclasses class androidx.media3.** { native <methods>; }
+-keep class androidx.media3.decoder.**.*AudioRenderer { public <init>(...); }
+-keepnames class androidx.media3.session.legacy.MediaSessionCompat$MediaSessionImplApi28

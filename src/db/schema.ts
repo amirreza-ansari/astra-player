@@ -35,6 +35,13 @@ async function initialize(): Promise<DB> {
       ['CREATE INDEX IF NOT EXISTS tracks_album_artist ON tracks(album, artist)'],
       ['CREATE INDEX IF NOT EXISTS playlist_tracks_track ON playlist_tracks(trackId)'],
     ]);
+    const { rows } = await db.execute('PRAGMA table_info(tracks)');
+    const columns = new Set(rows.map((row) => row.name));
+    const additions = ['albumId TEXT', 'trackNumber INTEGER', 'fingerprint TEXT', 'bpm INTEGER',
+      'bpmAnalyzed INTEGER NOT NULL DEFAULT 0'].filter((definition) => !columns.has(definition.split(' ')[0]));
+    if (additions.length) {
+      await db.executeBatch(additions.map((definition) => [`ALTER TABLE tracks ADD COLUMN ${definition}`]));
+    }
     return db;
   } catch (error) {
     db.close();

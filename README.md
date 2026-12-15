@@ -24,6 +24,35 @@ to return to the same library view. Tap or drag the seek bar to preview
 elapsed and remaining time. Dragging commits a single seek on release.
 The bottom row shows Android's selected audio route and media volume.
 
+In **Now Playing**, open **Queue** to select, drag or remove individual
+entries. The track menu also has **Play Next** and **Add to Queue**.
+Shuffle shows the actual upcoming order. Turning it off restores the
+original sequence. Removing the current item continues with its successor
+unless paused. Removing the last playing item selects the previous one
+paused, or stops if empty. Cold starts restore a paused queue, skipping
+unreadable files. The service checkpoints every 15 seconds while playing
+and on edits, pauses and seeks. Reopening a live session keeps it playing.
+
+**Lyrics** reads embedded SYLT, then USLT, then a neighboring file with
+the same base name and a `.lrc` extension. If Android blocks access,
+choose the containing folder once. Tap a timed line to seek; after
+browsing, tap **Follow lyrics** to resume centering. Plain lyrics have
+no invented timing.
+
+Use **A–B** to set markers at least half a second apart. A manual seek
+outside the loop or a change of track clears it. **Sleep timer** accepts
+minutes of elapsed time, including pauses, or the end of the current
+song. The latter exits a loop at B and prevents crossfade and advance.
+Changing tracks cancels this mode. The optional final 10-second fade
+affects only the player.
+
+**Playback settings** offers a 0–10 second crossfade and track ReplayGain.
+Both default to off. Consecutive album tracks bypass silence trimming
+and mixing. The native mixer decodes the upcoming introduction locally;
+unsupported transitions use normal Media3 playback. ReplayGain reads
+track gain and peak metadata, leaving untagged tracks at unity. BPM is
+estimated for played and upcoming tracks and cached in the library.
+
 Tap **EQ** in Now Playing and turn on **Enable audio effects**. Pick Flat,
 Heavy Bass, Rock, Electronic, Vocal, Acoustic, or Club. Move a band to make
 a Custom curve. Bass Boost and 3D Virtualizer are independent of the curve.
@@ -101,6 +130,11 @@ adb devices
 NODE_ENV=production ./android/gradlew -p android :app:assembleRelease -PreactNativeArchitectures=arm64-v8a
 adb push android/app/build/outputs/apk/release/app-release.apk /sdcard/Download/AstraPlayer.apk
 ```
+
+For a standalone APK containing all configured ABIs, use
+`NODE_ENV=production ./android/gradlew -p android assembleRelease`.
+Install over a compatible existing build with
+`adb install -r android/app/build/outputs/apk/release/app-release.apk`.
 
 On the phone, open **File Manager → Downloads → AstraPlayer.apk**, tap
 **Install**, then **Open**. This local test build uses the template's

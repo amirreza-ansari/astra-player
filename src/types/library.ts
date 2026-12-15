@@ -9,6 +9,10 @@ export interface Track {
   bitrate: number | null;
   mimeType: string | null;
   dateAdded: number;
+  albumId: string | null;
+  trackNumber: number | null;
+  fingerprint: string | null;
+  bpm: number | null;
 }
 
 export interface Album {

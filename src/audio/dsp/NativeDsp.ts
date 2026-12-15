@@ -22,7 +22,7 @@ export type Tuning = {
 
 export interface Spec extends TurboModule {
   setTuning(speed: number, semitones: number, vinyl: boolean): void;
-  observeTuning(): void;
+  observeTuning(enabled: boolean): void;
   readonly onTuningSession: CodegenTypes.EventEmitter<Tuning>;
   configure(enabled: boolean, levels: number[], bassBoost: number, virtualizer: number): void;
   readonly onCapabilitiesChanged: CodegenTypes.EventEmitter<DspCapabilities>;

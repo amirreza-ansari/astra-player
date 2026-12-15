@@ -16,6 +16,8 @@ import { AudioVisualizer } from '../components/visualizer/AudioVisualizer';
 import { PulseOrb } from '../components/visualizer/PulseOrb';
 import { useDspStore } from '../store/useDspStore';
 import { usePlayerStore } from '../store/usePlayerStore';
+import { PlaybackPanel } from '../components/player/PlaybackPanel';
+import { LyricsScreen } from './LyricsScreen';
 import { EqualizerScreen } from './EqualizerScreen';
 
 interface PlayerProps {
@@ -78,6 +80,10 @@ export function PlayerScreen({ palette, cover, onMinimize }: PlayerProps) {
   const error = usePlayerStore((state) => state.error);
   const playing = usePlayerStore((state) => state.isPlaying);
   const reducedMotion = useReducedMotion();
+  const [panel, setPanel] = useState<'Queue' | 'Sleep timer' | 'Playback settings' | 'Lyrics'>();
+  const [practice, setPractice] = useState(false);
+  const session = usePlayerStore((state) => state.session);
+  const command = usePlayerStore.getState().command;
   const [size, setSize] = useState(0);
   const [visualizer, setVisualizer] = useState(false);
   const [captureError, setCaptureError] = useState<string>();
@@ -167,14 +173,14 @@ export function PlayerScreen({ palette, cover, onMinimize }: PlayerProps) {
             {size > 0 && (visualizer ? (
               <AudioVisualizer
                 size={size}
-                playing={playing && !pitchTempo && !equalizer}
+                playing={playing && !pitchTempo && !equalizer && !panel}
                 palette={palette}
                 cover={hasCover ? cover : undefined}
                 onCoverError={() => setFailedCover(cover)}
                 onError={captureFailed}
               />
             ) : !hasCover ? (
-              <PulseOrb size={size} paused={reducedMotion || !playing || pitchTempo || equalizer} />
+              <PulseOrb size={size} paused={reducedMotion || !playing || pitchTempo || equalizer || !!panel} />
             ) : (
               <View
                 className="overflow-hidden rounded-2xl bg-canvas shadow-2xl"
@@ -200,9 +206,32 @@ export function PlayerScreen({ palette, cover, onMinimize }: PlayerProps) {
             <Marquee title text={track.title} />
             <Marquee text={track.artist} />
           </View>
-          <ScrubBar key={track.id} trackId={track.id} duration={track.duration} />
+          {practice && (
+            <View className="flex-row items-center justify-around">
+              {(['setA', 'setB', 'clear'] as const).map((action, index) => (
+                <Pressable key={action} accessibilityRole="button" className="p-3"
+                  onPress={() => command(action, 0, false, track.entryId)}>
+                  <Text className="font-semibold text-signal">{['Set A', 'Set B', 'Clear loop'][index]}</Text>
+                </Pressable>
+              ))}
+            </View>
+          )}
+          <ScrubBar key={track.entryId} trackId={track.entryId} duration={track.duration} />
           <Transport />
-          <View className="mt-6 flex-row items-center gap-3 border-t border-white/10 pt-2">
+          <View className="mt-2 flex-row items-center justify-between">
+            {(['Lyrics', 'Queue', 'Sleep timer', 'Playback settings'] as const).map((name, index) => (
+              <Pressable accessibilityRole="button" accessibilityLabel={name} key={name} onPress={() => setPanel(name)}
+                className="h-12 w-12 items-center justify-center">
+                <Icon name={(['mic-outline', 'list', 'moon-outline', 'settings-outline'] as const)[index]}
+                  size={22} className={name === 'Sleep timer' && session?.timer ? 'text-signal' : 'text-white'} />
+              </Pressable>
+            ))}
+            <Pressable accessibilityLabel="Practice loop" className="h-12 w-12 items-center justify-center"
+              onPress={() => setPractice((current) => !current)}>
+              <Text className={practice || (session?.startMs ?? -1) >= 0 ? 'font-bold text-signal' : 'font-bold text-white'}>A–B</Text>
+            </Pressable>
+          </View>
+          <View className="mt-1 flex-row items-center gap-3 border-t border-white/10 pt-2">
             <View className="flex-1">
               <OutputIndicator />
             </View>
@@ -227,6 +256,8 @@ export function PlayerScreen({ palette, cover, onMinimize }: PlayerProps) {
           </View>
         </View>
       </SafeAreaView>
+      {panel === 'Lyrics' ? <LyricsScreen palette={palette} onClose={() => setPanel(undefined)} />
+        : panel && <PlaybackPanel panel={panel} close={() => setPanel(undefined)} />}
       {equalizer && <EqualizerScreen palette={palette} onClose={() => setEqualizer(false)} />}
       {pitchTempo && <PitchTempoModal palette={palette} onClose={() => setPitchTempo(false)} />}
     </View>

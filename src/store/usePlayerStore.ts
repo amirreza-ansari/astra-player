@@ -1,21 +1,30 @@
-import TrackPlayer, { RepeatMode, State } from 'react-native-track-player';
+import { RepeatMode } from 'react-native-track-player';
 import { create } from 'zustand';
 
-import { configurePlayback, setupPlayer, toPlayerTrack } from '../audio/player';
+import Playback, { type SessionEntry, type SessionState } from '../audio/NativePlayback';
+import { setupPlayer } from '../audio/player';
 import type { Track } from '../types/library';
 
+type Action = 'playEntry' | 'remove' | 'move' | 'setA' | 'setB' | 'clear' | 'end' | 'duration' |
+  'cancel' | 'crossfade' | 'gain' | 'resume' | 'pause' | 'seek' | 'next' | 'previous' | 'shuffle' | 'repeat';
+
 interface PlayerState {
-  currentTrack: Track | null;
-  queue: Track[];
+  currentTrack: SessionEntry | null;
+  queue: SessionEntry[];
   isPlaying: boolean;
   position: number;
   shuffle: boolean;
   repeat: RepeatMode;
   error: string | null;
+  session: SessionState | null;
+  connect: () => Promise<void>;
+  accept: (event: SessionState) => void;
   playTrack: (queue: Track[], index: number) => Promise<void>;
+  enqueue: (track: Track, next: boolean) => Promise<void>;
+  command: (action: Action, value?: number, flag?: boolean, key?: string) => Promise<void>;
   pause: () => Promise<void>;
   resume: () => Promise<void>;
-  seekTo: (position: number, trackId?: string) => Promise<void>;
+  seekTo: (position: number, entryId?: string) => Promise<void>;
   skipToNext: () => Promise<void>;
   skipToPrevious: () => Promise<void>;
   toggleShuffle: () => Promise<void>;
@@ -26,68 +35,48 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
   let initialized = false;
   let pending = Promise.resolve();
 
-  function run(command: () => Promise<void>) {
+  function run(command?: () => Promise<void>) {
     pending = pending.then(async () => {
       set({ error: null });
       if (!initialized) {
         await setupPlayer();
+        await Playback.connect();
         initialized = true;
+      } else if (!command) {
+        await Playback.connect();
       }
-      await command();
+      await command?.();
     }).catch((error: unknown) => {
       if (__DEV__) console.warn('Playback command failed', error);
-      set({ error: 'Playback failed. Check audio access and try again.' });
+      set({ error: error instanceof Error && error.message.includes('Set B')
+        ? 'Set B at least 0.5 seconds after A.' : 'Playback failed. Check audio access and try again.' });
     });
     return pending;
   }
 
-  return {
-    currentTrack: null,
-    queue: [],
-    isPlaying: false,
-    position: 0,
-    shuffle: false,
-    repeat: RepeatMode.Off,
-    error: null,
+  const command: PlayerState['command'] = (action, value = 0, flag = false, key = '') =>
+    run(() => Playback.command(action, key, value, flag));
 
-    playTrack: (queue, index) => run(async () => {
-      if (!queue[index]) return;
-      if (get().queue !== queue) {
-        const items = queue.map(toPlayerTrack);
-        await TrackPlayer.pause();
-        await TrackPlayer.setQueue(items);
-        set({ queue });
-      }
-      await TrackPlayer.skip(index, 0);
-      set({ currentTrack: queue[index], position: 0 });
-      await TrackPlayer.play();
-    }),
-    pause: () => run(TrackPlayer.pause),
-    resume: () => run(async () => {
-      const { state } = await TrackPlayer.getPlaybackState();
-      if (state === State.Ended) await TrackPlayer.seekTo(0);
-      if (state === State.Error) await TrackPlayer.retry();
-      await TrackPlayer.play();
-    }),
-    seekTo: (position, trackId) => run(async () => {
-      const { currentTrack } = get();
-      if (!currentTrack || (trackId && trackId !== currentTrack.id) || !Number.isFinite(position)) return;
-      const seconds = Math.min(Math.max(0, position), currentTrack.duration / 1000);
-      await TrackPlayer.seekTo(seconds);
-      if (get().currentTrack?.id === currentTrack.id) set({ position: seconds });
-    }),
-    skipToNext: () => run(() => TrackPlayer.skipToNext()),
-    skipToPrevious: () => run(() => TrackPlayer.skipToPrevious()),
-    toggleShuffle: () => run(async () => {
-      const shuffle = !get().shuffle;
-      await configurePlayback(shuffle);
-      set({ shuffle });
-    }),
-    toggleRepeat: () => run(async () => {
-      const modes = [RepeatMode.Off, RepeatMode.Queue, RepeatMode.Track];
-      const repeat = modes[(modes.indexOf(get().repeat) + 1) % modes.length];
-      await TrackPlayer.setRepeatMode(repeat);
-      set({ repeat });
-    }),
+  return {
+    currentTrack: null, queue: [], isPlaying: false, position: 0, shuffle: false,
+    repeat: RepeatMode.Off, error: null, session: null,
+    connect: () => run(),
+    accept: (event) => {
+      const queue = event.entries ?? get().queue;
+      const currentTrack = queue.find((entry) => entry.entryId === event.active) ?? null;
+      set({ queue, currentTrack, session: event, position: event.positionMs / 1000,
+        isPlaying: event.playing, shuffle: event.shuffle, repeat: event.repeat, error: event.error });
+    },
+    command,
+    playTrack: (tracks, index) => run(() => Playback.enqueue(tracks, 'play', index)),
+    enqueue: (track, next) => run(() => Playback.enqueue([track], next ? 'next' : 'append', 0)),
+    pause: () => command('pause'),
+    resume: () => command('resume'),
+    seekTo: (position, key = get().currentTrack?.entryId) => key && Number.isFinite(position)
+      ? command('seek', Math.round(position * 1000), false, key) : Promise.resolve(),
+    skipToNext: () => command('next'),
+    skipToPrevious: () => command('previous'),
+    toggleShuffle: () => command('shuffle'),
+    toggleRepeat: () => command('repeat'),
   };
 });

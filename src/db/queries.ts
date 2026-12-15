@@ -4,7 +4,7 @@ import type { TrackRow } from '../audio/NativeMediaStore';
 import type { Album, Artist, Collection, Playlist, Track } from '../types/library';
 import { getDatabase } from './schema';
 
-const fields = 'id, title, artist, album, duration, uri, albumArtUri, bitrate, mimeType, dateAdded';
+const fields = 'id, title, artist, album, duration, uri, albumArtUri, bitrate, mimeType, dateAdded, albumId, trackNumber, fingerprint';
 
 export async function indexTracks(rows: TrackRow[]) {
   const db = await getDatabase();
@@ -12,14 +12,17 @@ export async function indexTracks(rows: TrackRow[]) {
     [`CREATE TEMP TABLE scanned AS SELECT ${fields} FROM tracks WHERE 0`],
   ];
   if (rows.length > 0) {
-    batch.push([`INSERT INTO scanned (${fields}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, rows]);
+    batch.push([`INSERT INTO scanned (${fields}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, rows]);
   }
   batch.push(
     [`INSERT INTO tracks (${fields}) SELECT ${fields} FROM scanned WHERE true
       ON CONFLICT(id) DO UPDATE SET
         title = excluded.title, artist = excluded.artist, album = excluded.album,
         duration = excluded.duration, uri = excluded.uri, albumArtUri = excluded.albumArtUri,
-        bitrate = excluded.bitrate, mimeType = excluded.mimeType, dateAdded = excluded.dateAdded`],
+        bitrate = excluded.bitrate, mimeType = excluded.mimeType, dateAdded = excluded.dateAdded,
+        albumId = excluded.albumId, trackNumber = excluded.trackNumber, fingerprint = excluded.fingerprint,
+        bpm = CASE WHEN tracks.fingerprint IS excluded.fingerprint AND tracks.uri = excluded.uri THEN tracks.bpm END,
+        bpmAnalyzed = CASE WHEN tracks.fingerprint IS excluded.fingerprint AND tracks.uri = excluded.uri THEN tracks.bpmAnalyzed ELSE 0 END`],
     ['DELETE FROM tracks WHERE id NOT IN (SELECT id FROM scanned)'],
     ['DROP TABLE scanned'],
   );
@@ -58,7 +61,7 @@ export function getTracks(query = '', collection?: Collection) {
     order = 'position';
   }
   const where = filters.length ? `WHERE ${filters.join(' AND ')}` : '';
-  return select<Track>(`SELECT ${fields} FROM ${from} ${where} ORDER BY ${order}`, params);
+  return select<Track>(`SELECT ${fields}, bpm FROM ${from} ${where} ORDER BY ${order}`, params);
 }
 
 export function getAlbums(query = '') {
@@ -118,4 +121,16 @@ export async function removeFromPlaylist(playlistId: string, trackId: string) {
   await db.execute('DELETE FROM playlist_tracks WHERE playlistId = ? AND trackId = ?', [
     playlistId, trackId,
   ]);
+}
+
+export async function cachedBpm(uri: string, analyze: () => Promise<number>) {
+  const [track] = await select<{ bpm: number | null; bpmAnalyzed: number; fingerprint: string | null }>(
+    'SELECT bpm, bpmAnalyzed, fingerprint FROM tracks WHERE uri = ?', [uri],
+  );
+  if (!track || track.bpmAnalyzed) return track?.bpm ?? null;
+  const bpm = await analyze() || null;
+  const db = await getDatabase();
+  await db.execute('UPDATE tracks SET bpm = ?, bpmAnalyzed = 1 WHERE uri = ? AND fingerprint IS ?',
+    [bpm, uri, track.fingerprint]);
+  return bpm;
 }

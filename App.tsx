@@ -6,6 +6,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import MediaStore, { type PlayerArtwork } from './src/audio/NativeMediaStore';
+import { attachPlayerUI } from './src/audio/service';
 import { PlayerSheet } from './src/components/player/PlayerSheet';
 import { LibraryScreen } from './src/screens/LibraryScreen';
 import { usePlayerStore } from './src/store/usePlayerStore';
@@ -38,6 +39,7 @@ function useArtwork() {
 }
 
 export default function App() {
+  useEffect(attachPlayerUI, []);
   const { palette, cover } = useArtwork();
   return (
     <GestureHandlerRootView>

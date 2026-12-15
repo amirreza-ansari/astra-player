@@ -1,13 +1,14 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { FlashList, type FlashListRef } from '@shopify/flash-list';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Pressable, Text, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Alert, Modal, Pressable, Text, View } from 'react-native';
 
 import { Icon } from '../components/common/Icon';
 import { LibraryHeader, type LibraryTab } from '../components/common/LibraryHeader';
 import { CollectionRow, TrackRow } from '../components/common/LibraryRows';
 import { PlaylistDialog } from '../components/common/PlaylistDialog';
 import { getAlbums, getArtists, getPlaylists, getTracks, removeFromPlaylist } from '../db/queries';
+import { usePlayerStore } from '../store/usePlayerStore';
 import { useLibraryStore } from '../store/useLibraryStore';
 import type { Collection, Track } from '../types/library';
 import type { LibraryStackParams } from '../types/navigation';
@@ -60,28 +61,23 @@ export function LibraryScreen({ navigation, route }: LibraryProps) {
     list.current?.scrollToOffset({ offset: 0, animated: false });
   }, [query]);
 
-  const showMenu = useCallback((track: Track) => {
-    Alert.alert(
-      track.title,
-      `${track.artist} · ${track.album}\n${formatDuration(track.duration)}`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        ...(collection?.kind === 'playlist' ? [{
-          text: 'Remove from playlist',
-          onPress: async () => {
-            try {
-              await removeFromPlaylist(collection.id, track.id);
-              useLibraryStore.getState().refresh();
-            } catch {
-              Alert.alert('Couldn’t remove this track. Please try again.');
-            }
-          },
-        }] : []),
-        { text: 'Add to playlist', onPress: () => setDialog(track) },
-      ],
-      { cancelable: true },
-    );
-  }, [collection]);
+  const [menu, showMenu] = useState<Track | null>(null);
+  const actions = [
+    { name: 'Play Next', run: (track: Track) => usePlayerStore.getState().enqueue(track, true) },
+    { name: 'Add to Queue', run: (track: Track) => usePlayerStore.getState().enqueue(track, false) },
+    { name: 'Add to playlist', run: (track: Track) => setDialog(track) },
+    ...(collection?.kind === 'playlist' ? [{
+      name: 'Remove from playlist',
+      run: async (track: Track) => {
+        try {
+          await removeFromPlaylist(collection.id, track.id);
+          useLibraryStore.getState().refresh();
+        } catch {
+          Alert.alert('Couldn’t remove this track. Please try again.');
+        }
+      },
+    }] : []),
+  ];
 
   return (
     <View className="flex-1 bg-canvas">
@@ -139,6 +135,25 @@ export function LibraryScreen({ navigation, route }: LibraryProps) {
             }
           />
         </>
+      )}
+      {menu && (
+        <Modal transparent animationType="fade" onRequestClose={() => showMenu(null)}>
+          <View className="flex-1 justify-end bg-black/60">
+            <Pressable className="absolute inset-0" accessibilityLabel="Dismiss" onPress={() => showMenu(null)} />
+            <View className="rounded-t-3xl bg-slate-900 px-6 pb-10 pt-6">
+              <Text className="text-lg font-bold text-white" numberOfLines={1}>{menu.title}</Text>
+              <Text className="mb-3 text-slate-400">{menu.artist} · {formatDuration(menu.duration)}{menu.bpm ? ' · ' + menu.bpm + ' BPM' : ''}</Text>
+              {actions.map(({ name, run }) => (
+                <Pressable accessibilityRole="button" key={name} className="justify-center py-4" onPress={() => {
+                  showMenu(null);
+                  void run(menu);
+                }}>
+                  <Text className="text-base font-semibold text-white">{name}</Text>
+                </Pressable>
+              ))}
+            </View>
+          </View>
+        </Modal>
       )}
       {dialog && (
         <PlaylistDialog track={dialog === 'new' ? undefined : dialog} onClose={() => setDialog(null)} />

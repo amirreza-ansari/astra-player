@@ -5,11 +5,11 @@ index 763583c..6fd4e67 100644
 @@ -101,7 +101,6 @@ dependencies {
    implementation 'io.coil-kt:coil:2.4.0'
    api 'com.jakewharton.timber:timber:5.0.1'
- 
+
 -  implementation 'androidx.test:rules:1.6.1'
    implementation 'jp.wasabeef.transformers:coil:1.0.6'
  }
- 
+
 diff --git a/node_modules/react-native-track-player/android/src/main/java/com/doublesymmetry/trackplayer/service/MusicService.kt b/node_modules/react-native-track-player/android/src/main/java/com/doublesymmetry/trackplayer/service/MusicService.kt
 --- a/node_modules/react-native-track-player/android/src/main/java/com/doublesymmetry/trackplayer/service/MusicService.kt
 +++ b/node_modules/react-native-track-player/android/src/main/java/com/doublesymmetry/trackplayer/service/MusicService.kt
@@ -21,7 +21,15 @@ diff --git a/node_modules/react-native-track-player/android/src/main/java/com/do
  import androidx.media3.common.Player
  import androidx.media3.common.util.UnstableApi
  import androidx.media3.session.CacheBitmapLoader
-@@ -50,7 +51,11 @@
+@@ -22,6 +23,7 @@
+ import androidx.media3.common.MediaItem
+ import androidx.media3.common.Rating
+ import androidx.media3.common.util.BitmapLoader
++import androidx.media3.exoplayer.DefaultRenderersFactory
+ import androidx.media3.exoplayer.ExoPlayer
+ import androidx.media3.session.CommandButton
+ import androidx.media3.session.MediaSession
+@@ -50,7 +52,11 @@
  import com.google.common.util.concurrent.Futures
  import com.google.common.util.concurrent.ListenableFuture
  import kotlinx.coroutines.*
@@ -33,7 +41,7 @@ diff --git a/node_modules/react-native-track-player/android/src/main/java/com/do
  import timber.log.Timber
  import java.util.concurrent.TimeUnit
  import kotlin.system.exitProcess
-@@ -64,6 +69,7 @@
+@@ -64,6 +70,7 @@
      private lateinit var fakePlayer: ExoPlayer
      private lateinit var mediaSession: MediaLibrarySession
      private var progressUpdateJob: Job? = null
@@ -41,7 +49,7 @@ diff --git a/node_modules/react-native-track-player/android/src/main/java/com/do
      private var sessionCommands: SessionCommands? = null
      private var playerCommands: Player.Commands? = null
      private var customLayout: List<CommandButton> = listOf()
-@@ -206,9 +212,28 @@
+@@ -206,12 +213,32 @@
              handleAudioFocus = playerOptions?.getBoolean(AUTO_HANDLE_INTERRUPTIONS) ?: true,
              interceptPlayerActionsTriggeredExternally = true,
              skipSilence = playerOptions?.getBoolean(SKIP_SILENCE) ?: false,
@@ -71,10 +79,14 @@ diff --git a/node_modules/react-native-track-player/android/src/main/java/com/do
          fakePlayer.release()
          mediaSession.player = player.forwardingPlayer
          observeEvents()
-@@ -707,12 +732,6 @@
++        onPlayerReady?.invoke(this, player)
+     }
+
+     @MainThread
+@@ -707,12 +734,6 @@
          return super.onUnbind(intent)
      }
- 
+
 -    override fun onUpdateNotification(session: MediaSession, startInForegroundRequired: Boolean) {
 -        // https://github.com/androidx/media/issues/843#issuecomment-1860555950
 -        super.onUpdateNotification(session, true)
@@ -84,9 +96,11 @@ diff --git a/node_modules/react-native-track-player/android/src/main/java/com/do
      override fun onTaskRemoved(rootIntent: Intent?) {
          onUnbind(rootIntent)
          Timber.d("isInitialized = ${::player.isInitialized}, appKilledPlaybackBehavior = $appKilledPlaybackBehavior")
-@@ -793,6 +812,9 @@
+@@ -792,13 +813,18 @@
+
      @MainThread
      override fun onDestroy() {
++        onPlayerReleased?.invoke(this)
 +        tuningJob?.cancel()
 +        requestedTuning.value = null
          if (::player.isInitialized) {
@@ -94,10 +108,23 @@ diff --git a/node_modules/react-native-track-player/android/src/main/java/com/do
              Timber.d("Releasing media session and destroying player")
              mediaSession.release()
              player.destroy()
-@@ -985,4 +1007,17 @@
+         }
+
+         progressUpdateJob?.cancel()
++        scope.cancel()
+         super.onDestroy()
+     }
+
+@@ -982,7 +1008,23 @@
+         return PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_CANCEL_CURRENT
+     }
+
 +    data class Tuning(val speed: Double = 1.0, val semitones: Double = 0.0, val vinyl: Boolean = false)
 +
      companion object {
++        var onPlayerReady: ((MusicService, QueuedAudioPlayer) -> Unit)? = null
++        var onPlayerReleased: ((MusicService) -> Unit)? = null
++        var renderers: ((android.content.Context) -> DefaultRenderersFactory)? = null
 +        private val requestedTuning = MutableStateFlow<Tuning?>(null)
 +        val tuning = requestedTuning.asStateFlow()
 +
@@ -112,3 +139,157 @@ diff --git a/node_modules/react-native-track-player/android/src/main/java/com/do
          const val EMPTY_NOTIFICATION_ID = 1
          const val STATE_KEY = "state"
          const val ERROR_KEY = "error"
+diff --git a/node_modules/react-native-track-player/android/src/main/java/com/doublesymmetry/kotlinaudio/players/BaseAudioPlayer.kt b/node_modules/react-native-track-player/android/src/main/java/com/doublesymmetry/kotlinaudio/players/BaseAudioPlayer.kt
+--- a/node_modules/react-native-track-player/android/src/main/java/com/doublesymmetry/kotlinaudio/players/BaseAudioPlayer.kt
++++ b/node_modules/react-native-track-player/android/src/main/java/com/doublesymmetry/kotlinaudio/players/BaseAudioPlayer.kt
+@@ -35,6 +35,7 @@
+ import com.doublesymmetry.kotlinaudio.players.components.Cache
+ import com.doublesymmetry.kotlinaudio.players.components.MediaFactory
+ import com.doublesymmetry.kotlinaudio.players.components.setupBuffer
++import kotlinx.coroutines.cancel
+ import kotlinx.coroutines.MainScope
+ import timber.log.Timber
+ import java.util.Locale
+@@ -161,7 +162,8 @@
+         }
+         playerEventHolder.updateAudioPlayerState(AudioPlayerState.IDLE)
+
+-        val renderer = DefaultRenderersFactory(context)
++        val renderer = com.doublesymmetry.trackplayer.service.MusicService.renderers?.invoke(context)
++            ?: DefaultRenderersFactory(context)
+         renderer.setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)
+         exoPlayer = ExoPlayer
+             .Builder(context)
+@@ -264,6 +266,7 @@
+      */
+     @CallSuper
+     open fun destroy() {
++        scope.cancel()
+         focusManager.abandonAudioFocusIfHeld()
+         stop()
+         player.removeListener(playerListener)
+diff --git a/node_modules/react-native-track-player/android/src/main/java/com/doublesymmetry/kotlinaudio/players/QueuedAudioPlayer.kt b/node_modules/react-native-track-player/android/src/main/java/com/doublesymmetry/kotlinaudio/players/QueuedAudioPlayer.kt
+--- a/node_modules/react-native-track-player/android/src/main/java/com/doublesymmetry/kotlinaudio/players/QueuedAudioPlayer.kt
++++ b/node_modules/react-native-track-player/android/src/main/java/com/doublesymmetry/kotlinaudio/players/QueuedAudioPlayer.kt
+@@ -7,8 +7,6 @@
+ import androidx.media3.common.Player
+ import com.doublesymmetry.kotlinaudio.models.*
+ import java.util.*
+-import kotlin.math.max
+-import kotlin.math.min
+
+ class QueuedAudioPlayer(
+     private val context: Context,
+@@ -199,10 +197,9 @@
+      * @param toIndex The index to move the item to. If the index is larger than the size of the queue, the item is moved to the end of the queue instead.
+      */
+     fun move(fromIndex: Int, toIndex: Int) {
+-        exoPlayer.moveMediaItem(fromIndex, toIndex)
+-        val item = queue[fromIndex]
+-        queue.removeAt(fromIndex)
+-        queue.add(max(0, min(items.size, if (toIndex > fromIndex) toIndex else toIndex - 1)), item)
++        val target = toIndex.coerceIn(0, queue.lastIndex)
++        queue.add(target, queue.removeAt(fromIndex))
++        exoPlayer.moveMediaItem(fromIndex, target)
+     }
+
+     /**
+@@ -257,6 +254,29 @@
+         queue.subList(0, currentIndex).clear()
+     }
+
++    fun reorder(keys: List<String>) {
++        if (queue.isEmpty()) return
++        val indexed = queue.associateBy { it.mediaId }
++        val current = queue[currentIndex]
++        val target = keys.indexOf(current.mediaId)
++        val reordered = keys.map { indexed.getValue(it) }
++        removeUpcomingItems()
++        removePreviousItems()
++        val before = reordered.take(target)
++        val after = reordered.drop(target + 1)
++        queue.addAll(0, before)
++        queue.addAll(after)
++        exoPlayer.addMediaItems(0, before)
++        exoPlayer.addMediaItems(after)
++    }
++
++    fun replaceQueue(items: List<AudioItem>, index: Int, position: Long) {
++        queue.clear()
++        queue.addAll(items.map { it.toMediaItem() })
++        exoPlayer.setMediaItems(queue, index, position)
++        exoPlayer.prepare()
++    }
++
+     override fun destroy() {
+         queue.clear()
+         super.destroy()
+diff --git a/node_modules/react-native-track-player/android/src/main/java/com/doublesymmetry/trackplayer/module/MusicModule.kt b/node_modules/react-native-track-player/android/src/main/java/com/doublesymmetry/trackplayer/module/MusicModule.kt
+--- a/node_modules/react-native-track-player/android/src/main/java/com/doublesymmetry/trackplayer/module/MusicModule.kt
++++ b/node_modules/react-native-track-player/android/src/main/java/com/doublesymmetry/trackplayer/module/MusicModule.kt
+@@ -40,7 +40,9 @@
+ @ReactModule(name = MusicModule.NAME)
+ class MusicModule(reactContext: ReactApplicationContext) : NativeTrackPlayerSpec(reactContext),
+     ServiceConnection {
+-    private lateinit var browser: MediaBrowser
++    private var browser: com.google.common.util.concurrent.ListenableFuture<MediaBrowser>? = null
++    private val receiver = MusicEvents(reactContext)
++    private var registered = false
+     private var playerOptions: Bundle? = null
+     private var isServiceBound = false
+     private var playerSetUpPromise: Promise? = null
+@@ -74,7 +76,7 @@
+     override fun onServiceConnected(name: ComponentName, service: IBinder) {
+         launchInScope {
+             // If a binder already exists, don't get a new one
+-            if (!::musicService.isInitialized) {
++            if (!isServiceBound) {
+                 val binder: MusicService.MusicBinder = service as MusicService.MusicBinder
+                 musicService = binder.service
+                 musicService.setupPlayer(playerOptions)
+@@ -88,6 +90,16 @@
+     /**
+      * Called when a connection to the Service has been lost.
+      */
++    override fun invalidate() {
++        if (registered) runCatching { context.unregisterReceiver(receiver) }
++        android.os.Handler(android.os.Looper.getMainLooper()).post {
++            browser?.let { androidx.media3.session.MediaController.releaseFuture(it) }
++            if (registered) runCatching { context.unbindService(this) }
++            scope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
++        }
++        super.invalidate()
++    }
++
+     override fun onServiceDisconnected(name: ComponentName) {
+         launchInScope {
+             isServiceBound = false
+@@ -204,24 +216,24 @@
+
+         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+             context.registerReceiver(
+-                MusicEvents(context),
++                receiver,
+                 IntentFilter(EVENT_INTENT), Context.RECEIVER_NOT_EXPORTED
+             )
+         } else {
+             context.registerReceiver(
+-                MusicEvents(context),
++                receiver,
+                 IntentFilter(EVENT_INTENT)
+             )
+         }
+
++        registered = true
+         val musicModule = this
+         try {
+             Intent(context, MusicService::class.java).also { intent ->
+                 context.bindService(intent, musicModule, Context.BIND_AUTO_CREATE)
+                 val sessionToken =
+                     SessionToken(context, ComponentName(context, MusicService::class.java))
+-                val browserFuture = MediaBrowser.Builder(context, sessionToken).buildAsync()
+-                // browser = browserFuture.get()
++                browser = MediaBrowser.Builder(context, sessionToken).buildAsync()
+             }
+         } catch (exception: Exception) {
+             Timber.w(exception, "Could not initialize service")

@@ -119,10 +119,15 @@ export const useDspStore = create<DspState>((set, get) => {
 });
 
 export function initializeDsp() {
-  NativeDsp?.onTuningSession((tuning) => useDspStore.setState({ tuning }));
-  NativeDsp?.observeTuning();
-  NativeDsp?.onCapabilitiesChanged((capabilities) => {
+  const tuning = NativeDsp?.onTuningSession((tuning) => useDspStore.setState({ tuning }));
+  NativeDsp?.observeTuning(true);
+  const capabilities = NativeDsp?.onCapabilitiesChanged((capabilities) => {
     useDspStore.setState({ capabilities: capabilities.connected ? capabilities : null });
   });
   apply(useDspStore.getState().settings);
+  return () => {
+    NativeDsp?.observeTuning(false);
+    tuning?.remove();
+    capabilities?.remove();
+  };
 }

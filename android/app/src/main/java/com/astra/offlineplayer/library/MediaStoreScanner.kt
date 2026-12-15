@@ -58,6 +58,7 @@ class MediaStoreScanner(context: ReactApplicationContext) : NativeMediaStoreSpec
     val projection = mutableListOf(
       Media._ID, Media.TITLE, Media.ARTIST, Media.ALBUM, Media.DURATION,
       Media.DATA, Media.ALBUM_ID, Media.MIME_TYPE, Media.DATE_ADDED,
+      Media.TRACK, Media.DATE_MODIFIED, Media.SIZE,
     )
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) projection.add(Media.BITRATE)
 
@@ -80,6 +81,9 @@ class MediaStoreScanner(context: ReactApplicationContext) : NativeMediaStoreSpec
       val mimeType = it.getColumnIndex(Media.MIME_TYPE)
       val dateAdded = it.getColumnIndexOrThrow(Media.DATE_ADDED)
       val bitrate = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) it.getColumnIndex(Media.BITRATE) else -1
+      val number = it.getColumnIndexOrThrow(Media.TRACK)
+      val modified = it.getColumnIndexOrThrow(Media.DATE_MODIFIED)
+      val size = it.getColumnIndexOrThrow(Media.SIZE)
       val tracks = Arguments.createArray()
       while (it.moveToNext()) {
         if (Thread.currentThread().isInterrupted) throw InterruptedException()
@@ -96,6 +100,9 @@ class MediaStoreScanner(context: ReactApplicationContext) : NativeMediaStoreSpec
         if (bitrate >= 0 && !it.isNull(bitrate)) row.pushDouble(it.getDouble(bitrate)) else row.pushNull()
         row.pushString(it.label(mimeType))
         row.pushDouble(it.getDouble(dateAdded))
+        row.pushString(if (artworkId > 0) artworkId.toString() else null)
+        if (it.isNull(number)) row.pushNull() else row.pushInt(it.getInt(number))
+        row.pushString("${it.getLong(modified)}:${it.getLong(size)}")
         tracks.pushArray(row)
       }
       tracks

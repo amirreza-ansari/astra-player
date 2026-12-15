@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { TextInput, type TextInputProps, View } from 'react-native';
+import { Text, TextInput, type TextInputProps, View } from 'react-native';
 import {
   GestureDetector, useCompetingGestures, usePanGesture, useTapGesture,
 } from 'react-native-gesture-handler';
@@ -36,6 +36,8 @@ function TimeLabel({ time, remaining }: { time: SharedValue<number>; remaining?:
 
 export function ScrubBar({ duration, trackId }: { duration: number; trackId: string }) {
   const position = usePlayerStore((state) => state.position);
+  const pointA = usePlayerStore((state) => state.session?.startMs ?? -1);
+  const pointB = usePlayerStore((state) => state.session?.endMs ?? -1);
   const playing = usePlayerStore((state) => state.isPlaying);
   const speed = useDspStore((state) => state.tuning.speed);
   const reducedMotion = useReducedMotion();
@@ -129,6 +131,12 @@ export function ScrubBar({ duration, trackId }: { duration: number; trackId: str
           <View className="h-[5px] overflow-hidden rounded-full bg-white/20">
             <Animated.View className="h-full rounded-full bg-signal" style={fill} />
           </View>
+          {[pointA, pointB].map((point, index) => point >= 0 && (
+            <View key={index} style={{ left: `${100 * point / duration}%` }} className="absolute -ml-2 items-center">
+              <Text className="text-xs font-bold text-white">{index ? 'B' : 'A'}</Text>
+              <View className="h-4 w-0.5 bg-white" />
+            </View>
+          ))}
           <Animated.View className="absolute -left-[7px] h-3.5 w-3.5 rounded-full bg-signal" style={thumb} />
         </View>
         <View className="flex-row justify-between">

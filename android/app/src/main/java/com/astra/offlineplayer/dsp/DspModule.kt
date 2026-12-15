@@ -54,8 +54,12 @@ class DspModule(context: ReactApplicationContext) : NativeDspSpec(context) {
     }
   }
 
-  override fun observeTuning() {
-    worker.launch {
+  private var tuningJob: kotlinx.coroutines.Job? = null
+
+  override fun observeTuning(enabled: Boolean) {
+    tuningJob?.cancel()
+    if (!enabled) return
+    tuningJob = worker.launch {
       MusicService.tuning.distinctUntilChangedBy { it != null }.collect { tuning ->
         emitOnTuningSession(Arguments.createMap().apply {
           putDouble("speed", tuning?.speed ?: 1.0)

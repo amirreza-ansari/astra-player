@@ -13,6 +13,7 @@ class MediaStorePackage : BaseReactPackage() {
   override fun getModule(name: String, reactContext: ReactApplicationContext): NativeModule? = when (name) {
     NativeMediaStoreSpec.NAME -> MediaStoreScanner(reactContext)
     NativeAudioOutputSpec.NAME -> AudioOutput(reactContext)
+    NativePlaybackSpec.NAME -> com.astra.offlineplayer.audio.PlaybackModule(reactContext)
     NativeDspSpec.NAME -> DspModule(reactContext)
     NativeVisualizerSpec.NAME -> VisualizerModule(reactContext)
     else -> null
@@ -22,6 +23,7 @@ class MediaStorePackage : BaseReactPackage() {
     mapOf(
       NativeMediaStoreSpec.NAME to MediaStoreScanner::class.java.name,
       NativeAudioOutputSpec.NAME to AudioOutput::class.java.name,
+      NativePlaybackSpec.NAME to com.astra.offlineplayer.audio.PlaybackModule::class.java.name,
       NativeDspSpec.NAME to DspModule::class.java.name,
       NativeVisualizerSpec.NAME to VisualizerModule::class.java.name,
     ).mapValues { (name, className) ->
