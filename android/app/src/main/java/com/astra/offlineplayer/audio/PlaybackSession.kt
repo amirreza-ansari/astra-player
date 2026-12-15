@@ -3,6 +3,8 @@
 package com.astra.offlineplayer.audio
 
 import android.util.Log
+import android.os.SystemClock
+import java.util.UUID
 import androidx.media3.common.Player
 import com.doublesymmetry.kotlinaudio.players.QueuedAudioPlayer
 import com.doublesymmetry.trackplayer.service.MusicService
@@ -22,6 +24,8 @@ internal class PlaybackSession private constructor(
   private var crossfade = 0
   private var replayGain = false
   private var checkpoint: Job? = null
+  private val playClock = PlayClock()
+  private var threshold: Job? = null
   private val id get() = player.currentMediaItem?.mediaId
   private val controls = PracticeControls(player, scope) { update() }
   private var changing = false
@@ -54,6 +58,23 @@ internal class PlaybackSession private constructor(
       if (structure) entries.toList() else null, if (structure) original.toList() else emptyList())
   }
 
+  private fun countListening() {
+    threshold?.cancel()
+    val entry = entries.getOrNull(player.currentMediaItemIndex)
+    val wait = playClock.update(entry?.key, entry?.duration ?: 0, player.isPlaying && !controls.looping,
+      SystemClock.elapsedRealtime()) {
+      if (entry != null) playObserver?.invoke(Arguments.createMap().apply {
+        putString("token", UUID.randomUUID().toString())
+        putString("id", entry.data.getString("id"))
+        putDouble("at", System.currentTimeMillis().toDouble())
+      })
+    }
+    if (wait != null) threshold = scope.launch {
+      delay(wait)
+      countListening()
+    }
+  }
+
   private fun update(structure: Boolean = false, save: Boolean = true) {
     if (!restored || changing) return
     if (lastId != id) {
@@ -61,6 +82,7 @@ internal class PlaybackSession private constructor(
       controls.trackChanged()
     }
     controls.schedule()
+    countListening()
     val current = entries.getOrNull(player.currentMediaItemIndex)
     val next = entries.getOrNull(player.nextMediaItemIndex)
     mixer.select(current, next, if (controls.blocksAdvance || player.repeatMode == Player.REPEAT_MODE_ONE) 0 else crossfade,
@@ -78,6 +100,11 @@ internal class PlaybackSession private constructor(
       }
     }
     publish(structure)
+  }
+
+  fun lyricsPosition(entryId: String): Long {
+    check(id == entryId) { "Track changed" }
+    return player.currentPosition
   }
 
   fun publish(structure: Boolean = true) {
@@ -122,6 +149,17 @@ internal class PlaybackSession private constructor(
       original.addAll(if (next) original.indexOf(id) + 1 else original.size, items.map { it.key })
       entries.addAll(position, items)
       queue.add(items.map { it.item(service) }, position)
+    }
+  }
+
+  fun removeUnavailable(keys: Set<String>) {
+    val positions = entries.indices.filter { entries[it].key in keys }
+    if (positions.isEmpty()) return
+    edit {
+      if (id in keys && entries.drop(player.currentMediaItemIndex).all { it.key in keys }) player.pause()
+      entries.removeAll { it.key in keys }
+      original.removeAll(keys)
+      queue.remove(positions)
     }
   }
 
@@ -226,6 +264,7 @@ internal class PlaybackSession private constructor(
     var current: PlaybackSession? = null
       private set
     var observer: ((WritableMap) -> Unit)? = null
+    var playObserver: ((WritableMap) -> Unit)? = null
     fun install() {
       var pending: BoundaryMixer? = null
       MusicService.renderers = { context ->

@@ -68,8 +68,14 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
         isPlaying: event.playing, shuffle: event.shuffle, repeat: event.repeat, error: event.error });
     },
     command,
-    playTrack: (tracks, index) => run(() => Playback.enqueue(tracks, 'play', index)),
-    enqueue: (track, next) => run(() => Playback.enqueue([track], next ? 'next' : 'append', 0)),
+    playTrack: (tracks, index) => run(async () => {
+      const playable = tracks.filter((track) => !track.unavailable);
+      const selected = playable.indexOf(tracks[index]);
+      if (selected >= 0) await Playback.enqueue(playable, 'play', selected);
+    }),
+    enqueue: (track, next) => run(async () => {
+      if (!track.unavailable) await Playback.enqueue([track], next ? 'next' : 'append', 0);
+    }),
     pause: () => command('pause'),
     resume: () => command('resume'),
     seekTo: (position, key = get().currentTrack?.entryId) => key && Number.isFinite(position)

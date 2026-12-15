@@ -22,6 +22,7 @@ internal class PracticeControls(
   private var timerJob: Job? = null
   private var generation = 0
   val blocksAdvance get() = end >= 0 || timer == "end"
+  val looping get() = end >= 0
 
   fun command(action: String, value: Long, flag: Boolean) {
     when (action) {

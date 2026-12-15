@@ -1,6 +1,6 @@
 # AstraPlayer
 
-Tap **Scan device** and grant audio access to index local audio at least
+Tap **Scan** and grant audio access to index local audio at least
 15 seconds long. Browse **Tracks**, **Albums**, **Artists**, or **Playlists**.
 The app reads the saved index on startup without requesting permission.
 Scan again after adding, editing, or removing audio. A denied or failed scan
@@ -10,6 +10,45 @@ Search matches part of a track title, artist, or album as you type. It also
 matches playlist names in **Playlists**. Open a collection to browse its
 tracks, or search within it. Tap **⋮** on a track to add it to a new or
 existing playlist, or to remove it from the playlist you're viewing.
+
+Open **Library Settings** with the gear. All folders start included. Scan
+once after upgrading to populate the folder list. Each rule uses the exact
+volume and relative directory (the parent directory on older Android).
+Subfolders are independent. Excluding a folder hides its tracks and removes
+them from playback queues, without changing audio files or losing playlist
+positions, favorites or play history. Missing and excluded entries stay
+visible in saved lists. Rescan after reconnecting storage.
+
+The first open adds columns and indexes in place. Search backfills 250 rows
+per transaction and resumes after interruption. A substring index covers
+titles, artists and albums, including short queries. Search ignores spaces,
+Persian half-spaces and Arabic vowel marks and folds Arabic Yeh and Kaf to
+their Persian forms. Display tags are unchanged.
+
+Use **⋮ → Add to favorites** and open **Playlists** for Favorites and the
+smart lists. **Recently Added** sorts dated tracks newest first. **Most
+Played** ranks counted plays, breaking ties by latest play. **Not Played
+Recently** starts with never-played tracks, then those last played over
+30 days ago. A play counts once per continuous queue entry after 30 seconds
+or half the track duration, whichever comes first. The native clock counts
+active listening time; pauses, buffering, A–B looping, position jumps and
+UI reconnections add no time. Leaving and returning starts a new visit.
+The BPM range control appears only when a visible track has a cached
+estimate. Filtering excludes unknown values and never starts analysis.
+
+**Library Settings → Export backup** writes version 1 JSON through Android's
+local document picker (16 MiB maximum). It contains playlist names and
+ordered references, favorite flags, metadata hints and the selected EQ
+preset, ten levels, strengths and enable switch. Built-in presets ship with
+the app. No audio, paths, MediaStore IDs, lyrics or history are exported.
+On another device, scan first and use **Choose backup**. Check the preview
+before **Merge and restore**. A match requires normalized title, artist
+and album plus duration within one second. Multiple candidates remain
+ambiguous. Use **⋮ → Link to local track** to resolve an entry across
+playlists and favorites, or rescan and import again. Existing playlist
+order is kept; new references append in file order. SQLite commits the
+merge and saved EQ together. The app applies EQ to MMKV after commit,
+retrying on startup if interrupted.
 
 The Android MediaStore worker returns content URIs, duration in milliseconds,
 date added in Unix seconds, and bitrate in bits per second when available.
@@ -33,11 +72,53 @@ paused, or stops if empty. Cold starts restore a paused queue, skipping
 unreadable files. The service checkpoints every 15 seconds while playing
 and on edits, pauses and seeks. Reopening a live session keeps it playing.
 
-**Lyrics** reads embedded SYLT, then USLT, then a neighboring file with
-the same base name and a `.lrc` extension. If Android blocks access,
-choose the containing folder once. Tap a timed line to seek; after
-browsing, tap **Follow lyrics** to resume centering. Plain lyrics have
-no invented timing.
+**Lyrics** works offline. A timed override takes priority over embedded
+SYLT and a neighboring UTF-8 `.lrc` with the audio file's base name.
+Use **Settings → Choose .lrc folder** if Android blocks sidecar access.
+Plain text, including USLT, is a fallback; it never prevents a search for
+timing. Tap a timed line to seek or **Follow lyrics** to resume centering.
+
+**Edit Lyrics** starts with your draft or local text. Paste one line per
+verse or **Import .lrc** (UTF-8, up to 1 MiB). Fix the indicated rows
+if timestamps are malformed or outside the track. In **Time lines**, tap
+the words during playback to mark ExoPlayer's media position. Adjust by
+100 ms, clear a mark, or **Preview** in the same karaoke view. **Save
+draft** keeps your work in private SQLite without changing the active
+version. **Use lyrics** saves and selects it; **Settings → Stop using my
+lyrics** removes the selection but keeps the draft. **Export .lrc** creates
+a new document through Android's picker. The player does not modify audio
+or existing sidecars. Drafts and overrides are outside library backups.
+
+### Lyrics privacy and release configuration
+
+No login or account is needed. Lookup defaults to off. In capable builds
+the first Lyrics visit offers **Automatically find lyrics** or **Local
+lyrics only**. Change this in **Lyrics → Settings**. Consent is stored in
+private MMKV. Turning lookup off cancels pending work and clears temporary
+results. Playback, tag reading, editing and file picking do not use LRCLIB.
+
+With consent, only the open foreground Lyrics view requests a match for
+the current song if no local timing is available. HTTPS requests disclose
+title and artist, album and duration when available, the app identity and
+the connection's IP address to LRCLIB. Manual search sends the edited
+fields. No audio, paths, drafts, queue or listening history are sent. A
+search result requires a tap and applies only to this visit. Provider
+lyrics are never imported into the editor, exported, backed up or saved
+to disk. **Clear lookup data** drops the current result and in-memory
+misses (normally suppressed for 15 minutes); it preserves server cooldowns.
+
+Debug builds include lookup. Release builds disable it and strip
+`INTERNET` by default. Only after verifying commercial display rights,
+attribution and applicable distribution terms, build with
+`-PastraOnlineLyricsRelease=true` to enable the capability independently
+of user consent. Offline retention rights remain unverified; neither build
+persists provider results. The shipped template signing key is for testing.
+
+The [official LRCLIB API](https://lrclib.net/docs) supports anonymous
+`GET /api/get` and `GET /api/search`. Keep the required User-Agent in
+PlaybackModule current (app name, Android versionName and project URL).
+The client honors Retry-After on 429/503 and does not retry in the
+background. Public API access alone is not a license to distribute lyrics.
 
 Use **A–B** to set markers at least half a second apart. A manual seek
 outside the loop or a change of track clears it. **Sleep timer** accepts

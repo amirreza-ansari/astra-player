@@ -9,6 +9,7 @@ import MediaStore, { type PlayerArtwork } from './src/audio/NativeMediaStore';
 import { attachPlayerUI } from './src/audio/service';
 import { PlayerSheet } from './src/components/player/PlayerSheet';
 import { LibraryScreen } from './src/screens/LibraryScreen';
+import { LibrarySettings } from './src/screens/LibrarySettings';
 import { usePlayerStore } from './src/store/usePlayerStore';
 import type { LibraryStackParams } from './src/types/navigation';
 
@@ -50,6 +51,7 @@ export default function App() {
             <Library.Navigator screenOptions={{ headerShown: false }}>
               <Library.Screen name="Library" component={LibraryScreen} />
               <Library.Screen name="Collection" component={LibraryScreen} />
+              <Library.Screen name="Settings" component={LibrarySettings} />
             </Library.Navigator>
           </PlayerSheet>
         </NavigationContainer>

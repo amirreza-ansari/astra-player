@@ -20,12 +20,13 @@ export const TrackRow = memo(function TrackRow({ tracks, index, onMenu }: TrackR
     <View className="h-[72px] flex-row items-center pl-5 pr-1">
       <Pressable
         accessibilityRole="button"
-        accessibilityState={{ selected: active }}
-        accessibilityLabel={`Play ${track.title} by ${track.artist}`}
+        disabled={!!track.unavailable}
+        accessibilityState={{ selected: active, disabled: !!track.unavailable }}
+        accessibilityLabel={`${track.unavailable ?? 'Play'} ${track.title} by ${track.artist}`}
         className="h-full flex-1 flex-row items-center gap-3 active:opacity-60"
         onPress={() => usePlayerStore.getState().playTrack(tracks, index)}
       >
-        <Artwork uri={track.albumArtUri} />
+        <Artwork uri={track.unavailable ? null : track.albumArtUri} />
         <View className="flex-1 gap-0.5">
           <Text
             numberOfLines={1}
@@ -33,7 +34,9 @@ export const TrackRow = memo(function TrackRow({ tracks, index, onMenu }: TrackR
           >
             {track.title}
           </Text>
-          <Text className="text-sm text-slate-400" numberOfLines={1}>{track.artist}</Text>
+          <Text className="text-sm text-slate-400" numberOfLines={1}>
+            {track.unavailable ? track.unavailable + ' · ' : ''}{track.artist}
+          </Text>
         </View>
         <Text className="text-sm tabular-nums text-slate-400">{formatDuration(track.duration)}</Text>
       </Pressable>
@@ -63,7 +66,7 @@ export function CollectionRow({ item, onPress }: CollectionRowProps) {
       className="h-[72px] flex-row items-center gap-3 px-5 active:opacity-60"
       onPress={() => onPress(item)}
     >
-      <Artwork kind={item.kind} uri={item.kind === 'album' ? item.albumArtUri : null} />
+      <Artwork kind={item.kind === 'smart' ? 'playlist' : item.kind} uri={item.kind === 'album' ? item.albumArtUri : null} />
       <View className="flex-1 gap-0.5">
         <Text className="text-base font-semibold text-slate-50" numberOfLines={1}>
           {collectionTitle(item)}

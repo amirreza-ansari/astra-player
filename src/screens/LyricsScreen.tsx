@@ -9,13 +9,16 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 
 import type { PlayerArtwork } from '../audio/NativeMediaStore';
-import Playback from '../audio/NativePlayback';
+import Playback, { type SessionEntry } from '../audio/NativePlayback';
+import { useLyrics } from '../audio/useLyrics';
+import { LyricsAction, LyricsEditor } from '../components/player/LyricsEditor';
+import { LyricsSearch } from './LyricsSearch';
 import { Icon } from '../components/common/Icon';
 import { AmbientBackground } from '../components/player/AmbientBackground';
 import { PlayPause } from '../components/player/PlaybackControls';
 import { useDspStore } from '../store/useDspStore';
 import { usePlayerStore } from '../store/usePlayerStore';
-import { activeLine, loadLyrics, type LyricLine } from '../utils/lyricsParser';
+import { activeLine, writeLrc, type LyricLine } from '../utils/lyricsParser';
 
 function Line({ active, index, line, accent, onPress }: {
   active: SharedValue<number>; index: number; line: LyricLine; accent?: string; onPress: () => void;
@@ -39,43 +42,118 @@ function Line({ active, index, line, accent, onPress }: {
   );
 }
 
-export function LyricsScreen({ palette, onClose }: { palette?: PlayerArtwork | null; onClose: () => void }) {
-  const track = usePlayerStore((state) => state.currentTrack);
+type Props = { palette?: PlayerArtwork | null; onClose: () => void };
+
+export function LyricsScreen(props: Props) {
+  const track = usePlayerStore(state => state.currentTrack);
+  return track ? <TrackLyrics key={track.entryId} track={track} {...props} /> : null;
+}
+
+function TrackLyrics({ palette, onClose, track }: Props & { track: SessionEntry }) {
+  const [mode, setMode] = useState<'read' | 'edit' | 'preview' | 'options' | 'search'>('read');
+  const [preview, setPreview] = useState<{ lines: LyricLine[]; text: string }>();
+  const lyrics = useLyrics(track, mode === 'read');
+  const options = mode === 'options';
+  const first = mode === 'read' && lyrics.available && lyrics.enabled === undefined;
+  function back() {
+    if (mode === 'read') onClose();
+    else if (mode === 'preview') setMode('edit');
+    else { setPreview(undefined); setMode('read'); }
+  }
+  function choose(value: boolean) {
+    lyrics.choose(value);
+    setMode('read');
+  }
+  return (
+    <Modal onRequestClose={back} animationType="slide">
+      <View className="flex-1 bg-canvas">
+        <AmbientBackground palette={palette} />
+        <SafeAreaView className="flex-1">
+          <View className="flex-row items-center px-4 py-2">
+            <Pressable onPress={back} accessibilityLabel={mode === 'read' ? 'Close lyrics' : 'Back'} className="p-3">
+              <Icon name={mode === 'read' ? 'chevron-down' : 'chevron-back'} size={26} className="text-white" />
+            </Pressable>
+            <View className="flex-1 px-3">
+              <Text numberOfLines={1} className="text-lg font-bold text-white">{track.title}</Text>
+              <Text numberOfLines={1} className="text-slate-300">{track.artist}</Text>
+            </View>
+            <PlayPause />
+          </View>
+          {mode === 'read' && <View className="flex-row flex-wrap gap-2 px-4 py-2">
+            <LyricsAction label="Edit Lyrics" disabled={!lyrics.local} onPress={() => setMode('edit')} />
+            {lyrics.online && !lyrics.timed && lyrics.local &&
+              <LyricsAction label="Search" onPress={() => setMode('search')} />}
+            <LyricsAction label="Settings" onPress={() => setMode('options')} />
+          </View>}
+          {!!lyrics.warning && <Text className="px-5 text-white">{lyrics.warning}</Text>}
+          {(first || options) && <View className="gap-3 px-5 py-3">
+            {lyrics.available && <>
+              <Text className="text-lg font-bold text-white">Find synced lyrics with LRCLIB</Text>
+              <Text className="text-slate-200">When Lyrics is open, lookup sends the title and artist, plus album and duration when available. Searches send your search fields. No audio, paths or library history. Results stay in memory for this visit.</Text>
+              {lyrics.enabled !== true && <LyricsAction label="Automatically find lyrics" onPress={() => choose(true)} />}
+              {lyrics.enabled !== false && <LyricsAction label="Local lyrics only" onPress={() => choose(false)} />}
+              {lyrics.enabled && <LyricsAction label="Clear lookup data" onPress={() => { lyrics.clear(); back(); }} />}
+            </>}
+            {options && <>
+              <LyricsAction label="Choose .lrc folder" onPress={async () => { await lyrics.folder(); back(); }} />
+              {lyrics.local?.selected && <LyricsAction label="Stop using my lyrics" onPress={async () => { await lyrics.remove(); back(); }} />}
+            </>}
+          </View>}
+          {mode === 'edit' && <LyricsEditor track={track}
+            initial={preview?.text ?? lyrics.editorSource ?? writeLrc(lyrics.authored)}
+            onDraft={lyrics.draft}
+            onApply={source => { lyrics.apply(source); back(); }}
+            onPreview={(lines, text) => { setPreview({ lines, text }); setMode('preview'); }} />}
+          {mode === 'search' && lyrics.online && <LyricsSearch song={track} provider={lyrics.online}
+            onSelect={match => { lyrics.select(match); back(); }} />}
+          {mode === 'preview' && preview && <>
+            <LyricsAction label="Back to editor" onPress={back} />
+            <Karaoke track={track} lines={preview.lines} palette={palette} />
+          </>}
+          {mode === 'read' && <>
+            {!!lyrics.label && <Text className="text-center text-slate-300">{lyrics.label}</Text>}
+            {!!lyrics.status && <Text accessibilityLiveRegion="polite" className="px-4 text-center text-slate-200">{lyrics.status}</Text>}
+            {lyrics.lines.length ? <Karaoke track={track} lines={lyrics.lines} palette={palette} /> : (
+              <View className="flex-1 items-center justify-center gap-4 px-8">
+                <Text className="text-center text-lg font-semibold text-white">{lyrics.local ? 'No local lyrics found' : 'Reading lyrics…'}</Text>
+                {lyrics.local && <LyricsAction label="Choose .lrc folder" onPress={lyrics.folder} />}
+              </View>
+            )}
+          </>}
+        </SafeAreaView>
+      </View>
+    </Modal>
+  );
+}
+
+function Karaoke({ track, lines, palette }: { track: SessionEntry; lines: LyricLine[]; palette?: PlayerArtwork | null }) {
   const playing = usePlayerStore((state) => state.isPlaying);
   const position = usePlayerStore((state) => state.position);
   const speed = useDspStore((state) => state.tuning.speed);
-  const [lines, setLines] = useState<LyricLine[]>();
-  const [revision, setRevision] = useState(0);
   const [height, setHeight] = useState(0);
   const [browse, setBrowse] = useState(false);
   const list = useRef<FlashListRef<LyricLine>>(null);
   const clock = useSharedValue(0);
   const reduced = useReducedMotion();
-  const times = useMemo(() => lines && lines[0]?.timeMs >= 0 ? lines.map((line) => line.timeMs) : [], [lines]);
-  const active = useDerivedValue(() => activeLine(times, clock.value));
+  const timings = useMemo(() => lines.map(({ timeMs }, index) => ({ timeMs, index }))
+    .filter(item => item.timeMs >= 0).sort((left, right) => left.timeMs - right.timeMs), [lines]);
+  const times = useMemo(() => timings.map(item => item.timeMs), [timings]);
+  const active = useDerivedValue(() => timings[activeLine(times, clock.value)]?.index ?? -1);
 
   useEffect(() => {
-    if (!track) return;
-    let valid = true;
-    setLines(undefined);
-    setBrowse(false);
-    loadLyrics(track.uri).then(
-      (result) => { if (valid) setLines(result); },
-      () => { if (valid) setLines([]); },
-    );
-    return () => { valid = false; };
-  }, [track?.uri, revision]);
-
-  useEffect(() => {
-    const start = position * 1000;
-    clock.value = start;
-    if (playing && track && start < track.duration) {
-      clock.value = withTiming(track.duration, {
-        duration: (track.duration - start) / speed, easing: Easing.linear,
-        reduceMotion: ReduceMotion.Never,
-      });
-    }
-    return () => cancelAnimation(clock);
+    let live = true;
+    const sync = (start: number) => {
+      if (!live) return;
+      clock.value = start;
+      if (playing && start < track.duration) {
+        clock.value = withTiming(track.duration, {
+          duration: (track.duration - start) / speed, easing: Easing.linear,
+          reduceMotion: ReduceMotion.Never,
+        });
+      }
+    };
+    Playback.lyricsPosition(track.entryId).then(sync, () => sync(position * 1000));
+    return () => { live = false; cancelAnimation(clock); };
   }, [clock, playing, position, speed, track]);
 
   const center = useCallback((index: number) => {
@@ -85,54 +163,21 @@ export function LyricsScreen({ palette, onClose }: { palette?: PlayerArtwork | n
     if (index !== before) scheduleOnRN(center, index);
   }, [center]);
   useEffect(() => { if (!browse) center(active.value); }, [active, browse, center, height]);
-  if (!track) return null;
-
   return (
-    <Modal onRequestClose={onClose} animationType="slide">
-      <View className="flex-1 bg-canvas">
-        <AmbientBackground palette={palette} />
-        <SafeAreaView className="flex-1">
-          <View className="flex-row items-center px-4 py-2">
-            <Pressable onPress={onClose} accessibilityLabel="Close lyrics" className="p-3">
-              <Icon name="chevron-down" size={26} className="text-white" />
-            </Pressable>
-            <View className="flex-1 px-3">
-              <Text numberOfLines={1} className="text-lg font-bold text-white">{track.title}</Text>
-              <Text numberOfLines={1} className="text-slate-300">{track.artist}</Text>
-            </View>
-            <PlayPause />
-          </View>
-          <View className="flex-1" onLayout={(event) => setHeight(event.nativeEvent.layout.height)}>
-            {lines?.length ? (
-              <FlashList ref={list} data={lines} keyExtractor={(_, index) => String(index)}
-                maintainVisibleContentPosition={{ disabled: true }}
-                contentContainerStyle={{ paddingVertical: times.length ? height / 2 : 20 }}
-                onLoad={() => center(active.value)}
-                onScrollBeginDrag={() => setBrowse(times.length > 0)}
-                renderItem={({ item, index }) => (
-                  <Line line={item} index={index} active={active} accent={palette?.accent}
-                    onPress={() => {
-                      setBrowse(false);
-                      void usePlayerStore.getState().seekTo(item.timeMs / 1000, track.entryId);
-                    }} />
-                )} />
-            ) : (
-              <View className="flex-1 items-center justify-center gap-4 px-8">
-                <Text className="text-center text-lg font-semibold text-white">{lines ? 'No local lyrics found' : 'Reading lyrics…'}</Text>
-                {lines && <>
-                  <Text className="text-center text-slate-300">Choose the song’s folder to read a matching .lrc file.</Text>
-                  <Pressable className="rounded-full bg-signal px-5 py-3" onPress={() => {
-                    void Playback.chooseFolder().then((ok) => { if (ok) setRevision((current) => current + 1); }).catch(() => setLines([]));
-                  }}><Text className="font-bold text-canvas">Choose folder</Text></Pressable>
-                </>}
-              </View>
-            )}
-          </View>
-          {browse && <Pressable className="self-center rounded-full bg-signal px-6 py-3" onPress={() => setBrowse(false)}>
-            <Text className="font-bold text-canvas">Follow lyrics</Text>
-          </Pressable>}
-        </SafeAreaView>
-      </View>
-    </Modal>
+    <View className="flex-1" onLayout={event => setHeight(event.nativeEvent.layout.height)}>
+    <FlashList ref={list} data={lines} keyExtractor={(_, index) => String(index)}
+      maintainVisibleContentPosition={{ disabled: true }}
+      contentContainerStyle={{ paddingVertical: timings.length ? height / 2 : 20 }}
+      onLoad={() => center(active.value)}
+      onScrollBeginDrag={() => setBrowse(timings.length > 0)}
+      renderItem={({ item, index }) => (
+        <Line line={item} index={index} active={active} accent={palette?.accent}
+          onPress={() => {
+            setBrowse(false);
+            void usePlayerStore.getState().seekTo(item.timeMs / 1000, track.entryId);
+          }} />
+      )} />
+      {browse && <LyricsAction label="Follow lyrics" onPress={() => setBrowse(false)} />}
+    </View>
   );
 }

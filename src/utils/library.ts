@@ -11,6 +11,7 @@ export function collectionTitle(item: Collection) {
   switch (item.kind) {
     case 'album': return item.album;
     case 'artist': return item.artist;
+    case 'smart':
     case 'playlist': return item.name;
   }
 }

@@ -6,15 +6,19 @@ import { indexTracks } from '../db/queries';
 
 interface LibraryState {
   revision: number;
+  availability: number;
   status: 'ready' | 'scanning' | 'denied' | 'blocked' | 'error';
-  refresh: () => void;
+  refresh: (availabilityChanged?: boolean) => void;
   scanDevice: () => Promise<void>;
 }
 
 export const useLibraryStore = create<LibraryState>((set, get) => ({
   revision: 0,
+  availability: 0,
   status: 'ready',
-  refresh: () => set((state) => ({ revision: state.revision + 1 })),
+  refresh: (changed = false) => set((state) => ({
+    revision: state.revision + 1, availability: state.availability + Number(changed),
+  })),
 
   async scanDevice() {
     if (get().status === 'scanning') return;
@@ -33,7 +37,8 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
       }
 
       await indexTracks(await MediaStore.scan());
-      set((state) => ({ status: 'ready', revision: state.revision + 1 }));
+      set({ status: 'ready' });
+      get().refresh(true);
     } catch (error) {
       const denied = error instanceof Error && 'code' in error && error.code === 'E_AUDIO_PERMISSION';
       set({ status: denied ? 'denied' : 'error' });

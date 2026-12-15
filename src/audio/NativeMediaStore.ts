@@ -14,6 +14,7 @@ export type TrackRow = [
   albumId: string | null,
   trackNumber: number | null,
   fingerprint: string,
+  folder: string | null,
 ];
 
 export type PlayerArtwork = {
@@ -25,6 +26,10 @@ export type PlayerArtwork = {
 
 export interface Spec extends TurboModule {
   scan(): Promise<TrackRow[]>;
+  saveBackup(json: string): Promise<boolean>;
+  openBackup(): Promise<string | null>;
+  openLrc(): Promise<string | null>;
+  saveLrc(text: string): Promise<boolean>;
   getPlayerArtwork(trackUri: string, albumUri: string | null): Promise<PlayerArtwork | null>;
 }
 

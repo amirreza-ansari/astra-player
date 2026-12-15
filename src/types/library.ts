@@ -13,6 +13,10 @@ export interface Track {
   trackNumber: number | null;
   fingerprint: string | null;
   bpm: number | null;
+  unavailable: 'Excluded' | 'Missing' | 'Ambiguous' | null;
+  folder: string | null;
+  favorite: number;
+  playCount: number;
 }
 
 export interface Album {
@@ -37,4 +41,17 @@ export interface Playlist {
   trackCount: number;
 }
 
-export type Collection = Album | Artist | Playlist;
+export interface SmartPlaylist {
+  kind: 'smart';
+  id: 'favorites' | 'recent' | 'most' | 'stale';
+  name: string;
+  trackCount: number;
+}
+
+export interface MusicFolder {
+  folder: string;
+  trackCount: number;
+  excluded: number;
+}
+
+export type Collection = Album | Artist | Playlist | SmartPlaylist;

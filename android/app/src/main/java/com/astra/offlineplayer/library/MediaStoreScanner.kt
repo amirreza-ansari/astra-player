@@ -17,6 +17,29 @@ import java.util.concurrent.atomic.AtomicLong
 
 class MediaStoreScanner(context: ReactApplicationContext) : NativeMediaStoreSpec(context) {
   private val worker = Executors.newSingleThreadExecutor()
+  private val documents = BackupDocuments(context, worker)
+
+  override fun initialize() {
+    super.initialize()
+    reactApplicationContext.addActivityEventListener(documents)
+  }
+
+  override fun saveBackup(json: String, promise: Promise) {
+    documents.pick(json, promise)
+  }
+
+  override fun openBackup(promise: Promise) {
+    documents.pick(null, promise)
+  }
+
+  override fun openLrc(promise: Promise) {
+    documents.pick(null, promise, lyrics = true)
+  }
+
+  override fun saveLrc(text: String, promise: Promise) {
+    documents.pick(text, promise, lyrics = true)
+  }
+
   private val albumArt = Uri.parse("content://media/external/audio/albumart")
 
   private val artwork = PlayerArtwork(context)
@@ -61,6 +84,10 @@ class MediaStoreScanner(context: ReactApplicationContext) : NativeMediaStoreSpec
       Media.TRACK, Media.DATE_MODIFIED, Media.SIZE,
     )
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) projection.add(Media.BITRATE)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+      projection.add(Media.VOLUME_NAME)
+      projection.add(Media.RELATIVE_PATH)
+    }
 
     val cursor = reactApplicationContext.contentResolver.query(
       Media.EXTERNAL_CONTENT_URI,
@@ -77,6 +104,8 @@ class MediaStoreScanner(context: ReactApplicationContext) : NativeMediaStoreSpec
       val album = it.getColumnIndexOrThrow(Media.ALBUM)
       val duration = it.getColumnIndexOrThrow(Media.DURATION)
       val path = it.getColumnIndex(Media.DATA)
+      val volume = if (Build.VERSION.SDK_INT >= 29) it.getColumnIndex(Media.VOLUME_NAME) else -1
+      val relative = if (Build.VERSION.SDK_INT >= 29) it.getColumnIndex(Media.RELATIVE_PATH) else -1
       val albumId = it.getColumnIndex(Media.ALBUM_ID)
       val mimeType = it.getColumnIndex(Media.MIME_TYPE)
       val dateAdded = it.getColumnIndexOrThrow(Media.DATE_ADDED)
@@ -103,6 +132,11 @@ class MediaStoreScanner(context: ReactApplicationContext) : NativeMediaStoreSpec
         row.pushString(if (artworkId > 0) artworkId.toString() else null)
         if (it.isNull(number)) row.pushNull() else row.pushInt(it.getInt(number))
         row.pushString("${it.getLong(modified)}:${it.getLong(size)}")
+        val storage = it.label(volume)
+        val directory = if (relative >= 0) it.getString(relative) else null
+        row.pushString(if (storage != null && directory != null) {
+          "$storage:/${directory.trim('/')}"
+        } else it.label(path)?.substringBeforeLast('/'))
         tracks.pushArray(row)
       }
       tracks
@@ -115,6 +149,8 @@ class MediaStoreScanner(context: ReactApplicationContext) : NativeMediaStoreSpec
     }
 
   override fun invalidate() {
+    reactApplicationContext.removeActivityEventListener(documents)
+    documents.close()
     worker.shutdownNow()
     super.invalidate()
   }

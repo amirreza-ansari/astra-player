@@ -3,27 +3,9 @@ import { create } from 'zustand';
 
 import NativeDsp, { type DspCapabilities, type Tuning } from '../audio/dsp/NativeDsp';
 
-const presets = {
-  Flat:           [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-  'Heavy Bass':   [800, 700, 600, 350, 100, 0, -100, 0, 50, 100],
-  Rock:           [450, 400, 250, -100, -250, -100, 200, 350, 450, 500],
-  Electronic:     [500, 450, 200, 0, -200, 100, 0, 250, 400, 550],
-  Vocal:          [-300, -200, -100, 100, 250, 400, 450, 300, 100, 0],
-  Acoustic:       [300, 250, 100, 0, 150, 200, 100, 200, 300, 250],
-  Club:           [400, 550, 450, 200, 0, -150, 100, 300, 350, 200],
-};
-
-type Preset = keyof typeof presets;
-export const presetNames = Object.keys(presets) as Preset[];
-export type Strength = 'bassBoost' | 'virtualizer';
-
-interface DspSettings {
-  enabled: boolean;
-  levels: number[];
-  bassBoost: number;
-  virtualizer: number;
-  preset: Preset | 'Custom';
-}
+import { getDatabase } from '../db/schema';
+import { inRange, presets, validateEq, type DspSettings, type Preset, type Strength } from '../types/equalizer';
+export { presetNames, type Strength } from '../types/equalizer';
 
 interface DspState {
   tuning: Tuning;
@@ -44,23 +26,12 @@ const defaults: DspSettings = {
 const storageKey = 'dsp.settings.v1';
 let storage: MMKV | undefined;
 
-function inRange(value: unknown, min: number, max: number): value is number {
-  return typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max;
-}
-
 function restore(): DspSettings {
   try {
     storage = createMMKV({ id: 'astra.dsp' });
     const saved = storage.getString(storageKey);
     if (!saved) return defaults;
-    const settings: Partial<DspSettings> = JSON.parse(saved);
-    const { enabled, levels, preset, bassBoost, virtualizer } = settings;
-    if (typeof enabled === 'boolean' && Array.isArray(levels) && levels.length === 10 &&
-        levels.every((level) => inRange(level, -1500, 1500)) &&
-        preset && (preset === 'Custom' || presetNames.includes(preset)) &&
-        inRange(bassBoost, 0, 1000) && inRange(virtualizer, 0, 1000)) {
-      return { enabled, levels, preset, bassBoost, virtualizer };
-    }
+    return validateEq(JSON.parse(saved));
   } catch (error) {
     if (__DEV__) console.warn('Could not restore DSP settings', error);
   }
@@ -118,7 +89,21 @@ export const useDspStore = create<DspState>((set, get) => {
   };
 });
 
+export async function applyPendingEq() {
+  const db = await getDatabase();
+  const { rows } = await db.execute('SELECT settings FROM pending_eq WHERE id=1');
+  if (!rows.length) return;
+  const json = String(rows[0].settings);
+  const settings = validateEq(JSON.parse(json));
+  if (!storage) throw new Error('EQ storage unavailable');
+  storage.set(storageKey, json);
+  useDspStore.setState({ settings, storageError: false });
+  apply(settings);
+  await db.execute('DELETE FROM pending_eq WHERE settings=?', [json]);
+}
+
 export function initializeDsp() {
+  void applyPendingEq().catch(() => useDspStore.setState({ storageError: true }));
   const tuning = NativeDsp?.onTuningSession((tuning) => useDspStore.setState({ tuning }));
   NativeDsp?.observeTuning(true);
   const capabilities = NativeDsp?.onCapabilitiesChanged((capabilities) => {

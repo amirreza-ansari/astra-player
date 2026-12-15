@@ -1,7 +1,8 @@
 import { AppState } from 'react-native';
 import TrackPlayer, { Event, RepeatMode } from 'react-native-track-player';
 
-import { cachedBpm } from '../db/queries';
+import { cachedBpm, recordPlay, unavailableTracks } from '../db/queries';
+import { useLibraryStore } from '../store/useLibraryStore';
 import { initializeDsp } from '../store/useDspStore';
 import { usePlayerStore } from '../store/usePlayerStore';
 import Playback from './NativePlayback';
@@ -21,7 +22,7 @@ async function analyze() {
   for (const entry of [currentTrack, next]) {
     if (!entry || key !== analysisKey) return;
     try {
-      await cachedBpm(entry.uri, () => Playback.estimateBpm(entry.uri));
+      await cachedBpm(entry.uri, () => Playback.estimateBpm(entry.uri), useLibraryStore.getState().refresh);
     } catch {
       if (key !== analysisKey) return;
     }
@@ -31,9 +32,35 @@ async function analyze() {
 export async function playbackService() {
   if (serviceListening) return;
   serviceListening = true;
+  Playback.onCountedPlay(({ token, id, at }) => {
+    void recordPlay(token, id, at).then(() => useLibraryStore.getState().refresh())
+      .catch(() => console.warn('Could not save play history'));
+  });
   const { getState } = usePlayerStore;
   const { pause, resume, seekTo, skipToNext, skipToPrevious, accept } = getState();
-  Playback.onSession((event) => { accept(event); void analyze(); });
+  async function syncQueue() {
+    const { queue } = getState();
+    if (!queue.length) return;
+    try {
+      const hidden = await unavailableTracks(queue.map((entry) => entry.id));
+      const keys = queue.filter((entry) => hidden.has(entry.id)).map((entry) => entry.entryId);
+      if (keys.length) await Playback.removeUnavailable(keys);
+    } catch {
+      console.warn('Could not refresh queue availability');
+    }
+  }
+  useLibraryStore.subscribe((state, previous) => {
+    if (state.availability !== previous.availability) void syncQueue();
+  });
+  let firstQueue = true;
+  Playback.onSession((event) => {
+    accept(event);
+    if (firstQueue && event.entries) {
+      firstQueue = false;
+      void syncQueue();
+    }
+    void analyze();
+  });
   TrackPlayer.addEventListener(Event.RemotePlay, resume);
   TrackPlayer.addEventListener(Event.RemotePause, pause);
   TrackPlayer.addEventListener(Event.RemotePlayPause, () => getState().isPlaying ? pause() : resume());

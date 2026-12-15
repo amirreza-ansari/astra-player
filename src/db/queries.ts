@@ -1,10 +1,12 @@
 import type { SQLBatchTuple } from '@op-engineering/op-sqlite';
 
 import type { TrackRow } from '../audio/NativeMediaStore';
-import type { Album, Artist, Collection, Playlist, Track } from '../types/library';
+import type { Album, Artist, Collection, MusicFolder, Playlist, SmartPlaylist, Track } from '../types/library';
+import { match, normalize } from './search';
 import { getDatabase } from './schema';
 
-const fields = 'id, title, artist, album, duration, uri, albumArtUri, bitrate, mimeType, dateAdded, albumId, trackNumber, fingerprint';
+const displayFields = 'id, title, artist, album, duration, uri, albumArtUri, bitrate, mimeType, dateAdded, albumId, trackNumber, fingerprint, folder';
+const fields = displayFields + ', searchTitle, searchArtist, searchAlbum';
 
 export async function indexTracks(rows: TrackRow[]) {
   const db = await getDatabase();
@@ -12,18 +14,21 @@ export async function indexTracks(rows: TrackRow[]) {
     [`CREATE TEMP TABLE scanned AS SELECT ${fields} FROM tracks WHERE 0`],
   ];
   if (rows.length > 0) {
-    batch.push([`INSERT INTO scanned (${fields}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, rows]);
+    batch.push([`INSERT INTO scanned (${fields}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      rows.map((row) => [...row, normalize(row[1]), normalize(row[2]), normalize(row[3])])]);
   }
   batch.push(
     [`INSERT INTO tracks (${fields}) SELECT ${fields} FROM scanned WHERE true
       ON CONFLICT(id) DO UPDATE SET
+        present = 1, folder = excluded.folder, searchTitle = excluded.searchTitle,
+        searchArtist = excluded.searchArtist, searchAlbum = excluded.searchAlbum,
         title = excluded.title, artist = excluded.artist, album = excluded.album,
         duration = excluded.duration, uri = excluded.uri, albumArtUri = excluded.albumArtUri,
         bitrate = excluded.bitrate, mimeType = excluded.mimeType, dateAdded = excluded.dateAdded,
         albumId = excluded.albumId, trackNumber = excluded.trackNumber, fingerprint = excluded.fingerprint,
         bpm = CASE WHEN tracks.fingerprint IS excluded.fingerprint AND tracks.uri = excluded.uri THEN tracks.bpm END,
         bpmAnalyzed = CASE WHEN tracks.fingerprint IS excluded.fingerprint AND tracks.uri = excluded.uri THEN tracks.bpmAnalyzed ELSE 0 END`],
-    ['DELETE FROM tracks WHERE id NOT IN (SELECT id FROM scanned)'],
+    ['UPDATE tracks SET present = 0 WHERE present = 1 AND id NOT IN (SELECT id FROM scanned)'],
     ['DROP TABLE scanned'],
   );
   await db.executeBatch(batch);
@@ -35,20 +40,78 @@ async function select<Result>(sql: string, params: (string | number)[] = []): Pr
   return rows as Result[];
 }
 
-const matchesTrack = `(title LIKE ? ESCAPE '!' OR artist LIKE ? ESCAPE '!' OR album LIKE ? ESCAPE '!')`;
-
-function searchParams(query: string, includePlaylistName = false): string[] {
-  if (!query) return [];
-  const pattern = `%${query.replace(/[!%_]/g, '!$&')}%`;
-  return Array(includePlaylistName ? 4 : 3).fill(pattern);
+export function getFolders() {
+  return select<MusicFolder>(`SELECT folder, COUNT(*) AS trackCount,
+    folder IN (SELECT folder FROM excluded_folders) AS excluded FROM tracks
+    WHERE present=1 AND folder IS NOT NULL GROUP BY folder ORDER BY folder COLLATE NOCASE, folder`);
 }
 
-export function getTracks(query = '', collection?: Collection) {
-  const params = searchParams(query);
-  const filters = query ? [matchesTrack] : [];
-  let from = 'tracks';
-  let order = 'title COLLATE NOCASE, id';
-  if (collection?.kind === 'album') {
+export async function includeFolder(folder: string, include: boolean) {
+  const db = await getDatabase();
+  await db.execute(include ? 'DELETE FROM excluded_folders WHERE folder=?'
+    : 'INSERT OR IGNORE INTO excluded_folders VALUES (?)', [folder]);
+}
+
+export async function unavailableTracks(ids: string[]) {
+  const rows = await select<{ id: string }>(`SELECT id FROM library_tracks WHERE
+    id IN (SELECT value FROM json_each(?)) AND unavailable IS NOT NULL`, [JSON.stringify(ids)]);
+  return new Set(rows.map((row) => row.id));
+}
+
+export async function setFavorite(id: string, favorite: boolean) {
+  const db = await getDatabase();
+  await db.execute('UPDATE tracks SET favorite=? WHERE id=?', [Number(favorite), id]);
+}
+
+export async function recordPlay(token: string, id: string, at: number) {
+  const db = await getDatabase();
+  await db.executeBatch([
+    ['INSERT OR IGNORE INTO counted_plays VALUES (?)', [token]],
+    [`UPDATE tracks SET playCount=playCount+1, lastPlayed=max(coalesce(lastPlayed,0),?)
+      WHERE id=? AND changes()=1`, [at, id]],
+  ]);
+}
+
+const titleOrder = 'title COLLATE NOCASE, id';
+const smart = {
+  favorites: { name: 'Favorites', filter: 'favorite=1', order: titleOrder },
+  recent: { name: 'Recently Added', filter: 'dateAdded>0', order: 'dateAdded DESC, ' + titleOrder },
+  most: { name: 'Most Played', filter: 'playCount>0', order: 'playCount DESC, lastPlayed DESC, ' + titleOrder },
+  stale: { name: 'Not Played Recently', filter: "(lastPlayed IS NULL OR lastPlayed < (unixepoch()-2592000)*1000)",
+    order: 'lastPlayed, ' + titleOrder },
+};
+
+export async function smartPlaylists(): Promise<SmartPlaylist[]> {
+  const ids = Object.keys(smart) as SmartPlaylist['id'][];
+  const counts = ids.map((id) =>
+    `COUNT(*) FILTER (WHERE ${id === 'favorites' ? '' : 'unavailable IS NULL AND '}${smart[id].filter}) AS ${id}`);
+  const [row] = await select<Record<string, number>>(`SELECT ${counts.join(',')} FROM library_tracks`);
+  return ids.map((id) => ({ kind: 'smart', id, name: smart[id].name, trackCount: row[id] }));
+}
+
+export type BpmRange = { min: number; max: number };
+
+export async function hasBpm() {
+  return (await select('SELECT 1 FROM library_tracks WHERE unavailable IS NULL AND bpm>0 LIMIT 1')).length > 0;
+}
+
+export function getTracks(query = '', collection?: Collection, range?: BpmRange) {
+  const { sql, params: search } = match(query);
+  const params: (string | number)[] = search;
+  const filters = [sql];
+  let from = 'library_tracks AS tracks';
+  let order = titleOrder;
+  if (collection?.kind !== 'playlist' && !(collection?.kind === 'smart' && collection.id === 'favorites')) {
+    filters.push('unavailable IS NULL');
+  }
+  if (range) {
+    filters.push('bpm BETWEEN ? AND ?');
+    params.push(range.min, range.max);
+  }
+  if (collection?.kind === 'smart') {
+    filters.push(smart[collection.id].filter);
+    order = smart[collection.id].order;
+  } else if (collection?.kind === 'album') {
     filters.push('album = ? AND artist = ?');
     params.push(collection.album, collection.artist);
   } else if (collection?.kind === 'artist') {
@@ -60,37 +123,39 @@ export function getTracks(query = '', collection?: Collection) {
     params.push(collection.id);
     order = 'position';
   }
-  const where = filters.length ? `WHERE ${filters.join(' AND ')}` : '';
-  return select<Track>(`SELECT ${fields}, bpm FROM ${from} ${where} ORDER BY ${order}`, params);
+  return select<Track>(`SELECT ${displayFields}, bpm, unavailable, favorite, playCount FROM ${from}
+    WHERE ${filters.join(' AND ')} ORDER BY ${order}`, params);
 }
 
 export function getAlbums(query = '') {
+  const { sql, params } = match(query);
   return select<Album>(`
     SELECT 'album' AS kind, album, artist, MAX(albumArtUri) AS albumArtUri, COUNT(*) AS trackCount
-    FROM tracks GROUP BY album, artist
-    ${query ? `HAVING MAX(${matchesTrack})` : ''}
-    ORDER BY album COLLATE NOCASE, artist COLLATE NOCASE
-  `, searchParams(query));
+    FROM library_tracks AS tracks WHERE unavailable IS NULL
+    ${query ? `AND (album,artist) IN (SELECT album,artist FROM library_tracks AS tracks WHERE unavailable IS NULL AND ${sql})` : ''}
+    GROUP BY album, artist ORDER BY album COLLATE NOCASE, artist COLLATE NOCASE
+  `, params);
 }
 
 export function getArtists(query = '') {
+  const { sql, params } = match(query);
   return select<Artist>(`
     SELECT 'artist' AS kind, artist, COUNT(*) AS trackCount, COUNT(DISTINCT album) AS albumCount
-    FROM tracks GROUP BY artist
-    ${query ? `HAVING MAX(${matchesTrack})` : ''}
-    ORDER BY artist COLLATE NOCASE
-  `, searchParams(query));
+    FROM library_tracks AS tracks WHERE unavailable IS NULL
+    ${query ? `AND artist IN (SELECT artist FROM library_tracks AS tracks WHERE unavailable IS NULL AND ${sql})` : ''}
+    GROUP BY artist ORDER BY artist COLLATE NOCASE
+  `, params);
 }
 
 export function getPlaylists(query = '') {
+  const { sql, params } = match(query);
   return select<Playlist>(`
     SELECT 'playlist' AS kind, playlists.id, name, COUNT(trackId) AS trackCount
     FROM playlists LEFT JOIN playlist_tracks ON playlistId = playlists.id
-    LEFT JOIN tracks ON tracks.id = trackId
-    GROUP BY playlists.id
-    ${query ? `HAVING name LIKE ? ESCAPE '!' OR MAX(${matchesTrack})` : ''}
-    ORDER BY name COLLATE NOCASE, playlists.id
-  `, searchParams(query, true));
+    ${query ? `WHERE instr(lower(name), lower(?)) OR playlists.id IN
+      (SELECT playlistId FROM playlist_tracks JOIN tracks ON tracks.id=trackId WHERE ${sql})` : ''}
+    GROUP BY playlists.id ORDER BY name COLLATE NOCASE, playlists.id
+  `, query ? [query, ...params] : []);
 }
 
 export async function createPlaylist(name: string, trackId?: string) {
@@ -123,7 +188,7 @@ export async function removeFromPlaylist(playlistId: string, trackId: string) {
   ]);
 }
 
-export async function cachedBpm(uri: string, analyze: () => Promise<number>) {
+export async function cachedBpm(uri: string, analyze: () => Promise<number>, onCached?: () => void) {
   const [track] = await select<{ bpm: number | null; bpmAnalyzed: number; fingerprint: string | null }>(
     'SELECT bpm, bpmAnalyzed, fingerprint FROM tracks WHERE uri = ?', [uri],
   );
@@ -132,5 +197,6 @@ export async function cachedBpm(uri: string, analyze: () => Promise<number>) {
   const db = await getDatabase();
   await db.execute('UPDATE tracks SET bpm = ?, bpmAnalyzed = 1 WHERE uri = ? AND fingerprint IS ?',
     [bpm, uri, track.fingerprint]);
+  if (bpm) onCached?.();
   return bpm;
 }

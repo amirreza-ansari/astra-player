@@ -124,6 +124,7 @@ internal class BoundaryMixer(private val context: Context) {
       if (format.encoding == C.ENCODING_PCM_16BIT) format else AudioProcessor.AudioFormat.NOT_SET
 
     override fun queueInput(inputBuffer: ByteBuffer) {
+      if (!inputBuffer.hasRemaining()) return
       val latest = plan
       if (incoming == latest.key) incoming = null
       val active = if (incoming != null) rendered ?: latest else latest

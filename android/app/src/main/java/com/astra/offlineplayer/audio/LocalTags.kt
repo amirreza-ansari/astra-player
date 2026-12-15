@@ -11,6 +11,7 @@ import androidx.media3.extractor.MpegAudioUtil
 import androidx.media3.extractor.metadata.id3.BinaryFrame
 import androidx.media3.extractor.metadata.id3.Id3Decoder
 import androidx.media3.extractor.metadata.id3.TextInformationFrame
+import com.facebook.react.bridge.Arguments
 import java.io.DataInputStream
 import java.io.File
 import java.io.InputStream
@@ -165,10 +166,14 @@ internal object LocalTags {
     return buffer.copyOf(used)
   }
 
-  @Suppress("DEPRECATION")
-  fun lyrics(context: Context, uri: Uri): String? {
+  fun lyrics(context: Context, uri: Uri) = Arguments.createMap().apply {
     val embedded = read(context, uri)
-    (embedded.timed ?: embedded.plain)?.let { return it }
+    putString("embedded", embedded.timed ?: embedded.plain)
+    putString("sidecar", runCatching { sidecar(context, uri) }.getOrNull())
+  }
+
+  @Suppress("DEPRECATION")
+  private fun sidecar(context: Context, uri: Uri): String? {
     val resolver = context.contentResolver
     val fields = mutableListOf(MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.DATA)
     if (Build.VERSION.SDK_INT >= 29) fields.addAll(listOf("relative_path", "volume_name"))

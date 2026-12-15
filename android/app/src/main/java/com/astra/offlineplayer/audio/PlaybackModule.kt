@@ -3,6 +3,7 @@ package com.astra.offlineplayer.audio
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
+import com.astra.offlineplayer.BuildConfig
 import com.astra.offlineplayer.library.NativePlaybackSpec
 import com.facebook.react.bridge.*
 import kotlinx.coroutines.*
@@ -13,6 +14,7 @@ class PlaybackModule(private val context: ReactApplicationContext) : NativePlayb
   private var bpmJob: Job? = null
   private var lyricsJob: Job? = null
   private val observer: (WritableMap) -> Unit = { emitOnSession(it) }
+  private val playObserver: (WritableMap) -> Unit = { emitOnCountedPlay(it) }
   private val listener = object : BaseActivityEventListener() {
     override fun onActivityResult(activity: Activity, requestCode: Int, resultCode: Int, data: Intent?) {
       if (requestCode != 48361) return
@@ -52,7 +54,18 @@ class PlaybackModule(private val context: ReactApplicationContext) : NativePlayb
     run(promise) {
       val live = session()
       PlaybackSession.observer = observer
+      PlaybackSession.playObserver = playObserver
       live.publish()
+      null
+    }
+  }
+
+  override fun removeUnavailable(entryIds: ReadableArray, promise: Promise) {
+    run(promise) {
+      val keys = withContext(Dispatchers.Default) {
+        List(entryIds.size()) { checkNotNull(entryIds.getString(it)) }.toSet()
+      }
+      session().removeUnavailable(keys)
       null
     }
   }
@@ -77,6 +90,13 @@ class PlaybackModule(private val context: ReactApplicationContext) : NativePlayb
 
   private fun local(value: String) = Uri.parse(value).also {
     require(it.scheme == "content" && it.authority == "media")
+  }
+
+  override fun lyricsClient(): String? = if (BuildConfig.ONLINE_LYRICS)
+    "AstraPlayer v${BuildConfig.VERSION_NAME} (https://github.com/amirreza-ansari/astra-player)" else null
+
+  override fun lyricsPosition(entryId: String, promise: Promise) {
+    run(promise) { session().lyricsPosition(entryId).toDouble() }
   }
 
   override fun lyrics(uri: String, promise: Promise) {
@@ -110,6 +130,7 @@ class PlaybackModule(private val context: ReactApplicationContext) : NativePlayb
     scope.cancel()
     context.runOnUiQueueThread {
       if (PlaybackSession.observer === observer) PlaybackSession.observer = null
+      if (PlaybackSession.playObserver === playObserver) PlaybackSession.playObserver = null
     }
     super.invalidate()
   }

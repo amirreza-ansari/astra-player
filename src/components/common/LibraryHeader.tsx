@@ -9,13 +9,14 @@ export type LibraryTab = typeof tabs[number];
 interface LibraryHeaderProps {
   title?: string;
   onBack: () => void;
+  onSettings: () => void;
   tab: LibraryTab;
   onSelect: (tab: LibraryTab) => void;
   search: string;
   onSearch: (text: string) => void;
 }
 
-export function LibraryHeader({ title, onBack, tab, onSelect, search, onSearch }: LibraryHeaderProps) {
+export function LibraryHeader({ title, onBack, onSettings, tab, onSelect, search, onSearch }: LibraryHeaderProps) {
   const status = useLibraryStore((state) => state.status);
   const scanDevice = useLibraryStore((state) => state.scanDevice);
   const scanning = status === 'scanning';
@@ -49,7 +50,12 @@ export function LibraryHeader({ title, onBack, tab, onSelect, search, onSearch }
             onPress={scanDevice}
           >
             <Icon name="scan-outline" className="text-signal" size={18} />
-            <Text className="font-semibold text-signal">{scanning ? 'Scanning…' : 'Scan device'}</Text>
+            <Text className="font-semibold text-signal">{scanning ? 'Scanning…' : 'Scan'}</Text>
+          </Pressable>
+        )}
+        {!title && (
+          <Pressable accessibilityRole="button" accessibilityLabel="Library settings" className="p-2" onPress={onSettings}>
+            <Icon name="settings-outline" size={23} className="text-slate-300" />
           </Pressable>
         )}
       </View>
