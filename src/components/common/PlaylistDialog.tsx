@@ -48,9 +48,9 @@ export function PlaylistDialog({ track, onClose }: PlaylistDialogProps) {
     <Modal transparent animationType="fade" onRequestClose={onClose}>
       <SafeAreaView className="flex-1 justify-end bg-black/60">
         <Pressable className="absolute inset-0" accessibilityLabel="Dismiss" onPress={onClose} />
-        <View className="rounded-t-3xl border-t border-slate-700 bg-slate-900 pb-5 pt-3">
+        <View className="rounded-t-[32px] border-t border-white/10 bg-surface pb-5 pt-5">
           <View className="flex-row items-center pl-5 pr-2">
-            <Text className="flex-1 text-xl font-semibold text-slate-50">
+            <Text className="flex-1 text-2xl font-bold tracking-tight text-white">
               {track ? 'Add to playlist' : 'New playlist'}
             </Text>
             <Pressable accessibilityRole="button" accessibilityLabel="Close" className="p-3" onPress={onClose}>

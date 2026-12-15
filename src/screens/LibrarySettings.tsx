@@ -72,15 +72,16 @@ export function LibrarySettings({ navigation }: NativeStackScreenProps<LibrarySt
         <Pressable accessibilityRole="button" accessibilityLabel="Back" className="-ml-3 p-3" onPress={navigation.goBack}>
           <Icon name="arrow-back" size={24} className="text-slate-50" />
         </Pressable>
-        <Text className="text-2xl font-bold text-slate-50">Library Settings</Text>
+        <Text className="shrink text-[29px] font-black tracking-tight text-white">Library settings</Text>
       </View>
       <FlashList
         data={folders}
         keyExtractor={(item) => item.folder}
         ListHeaderComponent={
           <View>
-            <View className="gap-3 rounded-2xl bg-slate-900 p-4">
-              <Text className="text-lg font-semibold text-slate-50">{preview ? 'Restore preview' : 'Local backup'}</Text>
+            <View className="gap-3 rounded-[28px] border border-white/10 bg-surface p-5">
+              <Icon name="archive-outline" size={27} className="text-signal" />
+              <Text className="text-xl font-bold tracking-tight text-white">{preview ? 'Restore preview' : 'Local backup'}</Text>
               <Text className="leading-5 text-slate-300">
                 {preview ? summary(preview) + '\nMerge playlists and favorites, and apply the saved EQ. Missing and ambiguous tracks can be linked from their menus.'
                   : 'Save playlists, favorites and the current EQ as JSON. Music stays on this device.'}
@@ -97,7 +98,7 @@ export function LibrarySettings({ navigation }: NativeStackScreenProps<LibrarySt
                 </Pressable>
               </View>
             </View>
-            <View className="mt-5 flex-row items-center justify-between">
+            <View className="mt-7 flex-row items-center justify-between">
               <Text className="text-lg font-semibold text-slate-50">Music folders</Text>
               <Pressable accessibilityRole="button" disabled={busy || scanning} className="py-3" onPress={useLibraryStore.getState().scanDevice}>
                 <Text className="font-semibold text-signal">{scanning ? 'Scanning…' : 'Scan device'}</Text>

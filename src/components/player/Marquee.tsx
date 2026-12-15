@@ -36,7 +36,7 @@ export function Marquee({ text, title }: { text: string; title?: boolean }) {
           numberOfLines={1}
           style={{ flexShrink: reducedMotion ? 1 : 0 }}
           onLayout={({ nativeEvent }) => setMeasured(nativeEvent.layout.width)}
-          className={title ? 'text-[27px] font-bold tracking-tight text-white' : 'text-lg text-slate-300'}
+          className={title ? 'text-[30px] font-black tracking-tight text-white' : 'text-lg text-slate-300'}
         >
           {text}
         </Text>

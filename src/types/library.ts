@@ -28,6 +28,7 @@ export interface Album {
 }
 
 export interface Artist {
+  albumArtUri: string | null;
   kind: 'artist';
   artist: string;
   trackCount: number;
@@ -35,6 +36,7 @@ export interface Artist {
 }
 
 export interface Playlist {
+  covers: string[];
   kind: 'playlist';
   id: string;
   name: string;
@@ -54,4 +56,10 @@ export interface MusicFolder {
   excluded: number;
 }
 
-export type Collection = Album | Artist | Playlist | SmartPlaylist;
+export interface Folder extends MusicFolder {
+  kind: 'folder';
+}
+
+export type Collection = Album | Artist | Playlist | SmartPlaylist | Folder;
+export type TrackSort = 'Default' | 'Artist' | 'Newest' | 'Duration';
+export type DiscoveryTrack = Track & { lastPlayed: number | null };

@@ -1,4 +1,4 @@
-import { vars } from 'nativewind';
+import { themeVars } from '../../utils/theme';
 import { type ReactNode, useCallback, useEffect, useState } from 'react';
 import { BackHandler, Keyboard, View } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
@@ -15,19 +15,21 @@ import { MiniPlayer } from './MiniPlayer';
 
 interface SheetProps {
   children: ReactNode;
+  dock: ReactNode;
   palette?: PlayerArtwork | null;
   cover?: string;
 }
 
-export function PlayerSheet({ children, palette, cover }: SheetProps) {
+export function PlayerSheet({ children, palette, cover, dock }: SheetProps) {
   const hasTrack = usePlayerStore((state) => state.currentTrack !== null);
   const { bottom } = useSafeAreaInsets();
   const [height, setHeight] = useState(0);
+  const [dockHeight, setDockHeight] = useState(0);
   const [peek, setPeek] = useState(0);
   const [active, setActive] = useState(false);
   const progress = useSharedValue(0);
   const start = useSharedValue(0);
-  const travel = Math.max(1, height - bottom - peek);
+  const travel = Math.max(1, height - bottom - peek - dockHeight);
 
   const activate = useCallback(() => {
     Keyboard.dismiss();
@@ -98,7 +100,7 @@ export function PlayerSheet({ children, palette, cover }: SheetProps) {
   return (
     <View
       className="flex-1 overflow-hidden bg-canvas"
-      style={vars(palette ? { '--orb-primary': palette.accent } : {})}
+      style={themeVars(palette ?? undefined)}
       onLayout={({ nativeEvent }) => setHeight(nativeEvent.layout.height)}
     >
       <SafeAreaView
@@ -108,11 +110,12 @@ export function PlayerSheet({ children, palette, cover }: SheetProps) {
       >
         {children}
         <View style={{ height: peek }} />
+        <View onLayout={event => setDockHeight(event.nativeEvent.layout.height)}>{dock}</View>
       </SafeAreaView>
       {active && <Animated.View pointerEvents="none" className="absolute inset-0 bg-canvas" style={shade} />}
       {height > 0 && (
         <GestureDetector gesture={drag}>
-          <Animated.View className="absolute inset-0" style={sheet}>
+          <Animated.View pointerEvents="box-none" className="absolute inset-0" style={sheet}>
             {active && (
               <Animated.View className="absolute inset-0 overflow-hidden bg-canvas" style={full}>
                 <PlayerScreen palette={palette} cover={cover} onMinimize={minimize} />

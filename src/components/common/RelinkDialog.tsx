@@ -38,7 +38,7 @@ export function RelinkDialog({ track, close }: { track: Track; close: () => void
         </View>
         <Text className="text-slate-300">{track.title} · {track.artist} · {track.album} · {formatDuration(track.duration)}</Text>
         <TextInput accessibilityLabel="Find local track" value={query} onChangeText={setQuery}
-          className="my-4 h-12 rounded-xl bg-slate-900 px-4 text-base text-white" />
+          className="my-4 h-12 rounded-2xl bg-surface px-4 text-base text-white" />
         <FlashList data={tracks} keyExtractor={(item) => item.id} keyboardShouldPersistTaps="handled"
           ListEmptyComponent={<Text className="text-slate-400">No matches. Try another search or scan your device.</Text>}
           renderItem={({ item }) => (

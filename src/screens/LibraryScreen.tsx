@@ -1,29 +1,37 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { FlashList, type FlashListRef } from '@shopify/flash-list';
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Modal, Pressable, Text, TextInput, View } from 'react-native';
+import { Alert, Modal, Pressable, Text, TextInput, useWindowDimensions, View } from 'react-native';
 
 import { Icon } from '../components/common/Icon';
 import { LibraryHeader, type LibraryTab } from '../components/common/LibraryHeader';
-import { CollectionRow, TrackRow } from '../components/common/LibraryRows';
+import { AlbumTile, CollectionRow, TrackRow } from '../components/common/LibraryRows';
 import { PlaylistDialog } from '../components/common/PlaylistDialog';
 import { RelinkDialog } from '../components/common/RelinkDialog';
 import {
-  getAlbums, getArtists, getPlaylists, getTracks, hasBpm, removeFromPlaylist,
+  getAlbums, getArtists, getMusicFolders, getPlaylists, getTracks, hasBpm, removeFromPlaylist,
   setFavorite, smartPlaylists, type BpmRange,
 } from '../db/queries';
 import { normalize } from '../db/search';
 import { usePlayerStore } from '../store/usePlayerStore';
 import { useLibraryStore } from '../store/useLibraryStore';
-import type { Collection, SmartPlaylist, Track } from '../types/library';
+import type { Collection, SmartPlaylist, Track, TrackSort } from '../types/library';
 import type { LibraryStackParams } from '../types/navigation';
 import { collectionTitle, countLabel, formatDuration } from '../utils/library';
 
-type Results = { kind: 'tracks'; rows: Track[] } | { kind: 'collections'; rows: Collection[] };
-const collectionQueries = { Albums: getAlbums, Artists: getArtists, Playlists: getPlaylists };
+type Results = { kind: 'all'; rows: (Track | Collection)[]; tracks: Track[] } | { kind: 'tracks'; rows: Track[] } | { kind: 'collections'; rows: Collection[] };
+const collectionQueries = { Folders: getMusicFolders, Albums: getAlbums, Artists: getArtists, Playlists: getPlaylists };
 
-async function searchLibrary(tab: LibraryTab, query: string, smartLists: SmartPlaylist[], collection?: Collection, range?: BpmRange): Promise<Results> {
-  if (tab === 'Tracks') return { kind: 'tracks', rows: await getTracks(query, collection, range) };
+async function searchLibrary(tab: LibraryTab, query: string, smartLists: SmartPlaylist[], sort: TrackSort, collection?: Collection, range?: BpmRange): Promise<Results> {
+  if (tab === 'All') {
+    if (!query) return { kind: 'all', rows: [], tracks: [] };
+    const [tracks, albums, artists, playlists, folders] = await Promise.all([
+      getTracks(query), getAlbums(query), getArtists(query), getPlaylists(query), getMusicFolders(query),
+    ]);
+    const collections = [artists, albums, playlists, folders].flatMap(items => items.slice(0, 3) as Collection[]);
+    return { kind: 'all', rows: [...collections, ...tracks], tracks };
+  }
+  if (tab === 'Tracks') return { kind: 'tracks', rows: await getTracks(query, collection, range, sort) };
   if (tab === 'Playlists') {
     const lists = await getPlaylists(query);
     const smart = smartLists.filter((list) => normalize(list.name).includes(normalize(query)));
@@ -35,10 +43,12 @@ async function searchLibrary(tab: LibraryTab, query: string, smartLists: SmartPl
 function rowKey(item: Track | Collection) {
   if (!('kind' in item)) return item.id;
   if (item.kind === 'album') return JSON.stringify([item.album, item.artist]);
-  return item.kind === 'artist' ? item.artist : item.id;
+  if (item.kind === 'folder') return 'folder:' + item.folder;
+  return item.kind === 'artist' ? 'artist:' + item.artist : item.kind + ':' + item.id;
 }
 
 function emptyMessage(tab: LibraryTab, collection?: Collection) {
+  if (tab === 'All') return 'Search your entire collection, or choose a category above.';
   if (collection?.kind === 'smart') return {
     favorites: 'Choose Add to favorites from a track’s menu.',
     recent: 'Scan your device to find recently added music.',
@@ -55,9 +65,14 @@ type LibraryProps = NativeStackScreenProps<LibraryStackParams, keyof LibraryStac
 
 export function LibraryScreen({ navigation, route }: LibraryProps) {
   const collection = route.params;
+  const searching = route.name === 'Search';
+  const { width } = useWindowDimensions();
+  const columns = Math.max(2, Math.floor(width / 170));
+  const [sort, setSort] = useState<TrackSort>('Default');
+  const [sorting, setSorting] = useState(false);
   const revision = useLibraryStore((state) => state.revision);
   const scanning = useLibraryStore((state) => state.status === 'scanning');
-  const [tab, setTab] = useState<LibraryTab>('Tracks');
+  const [tab, setTab] = useState<LibraryTab>(searching ? 'All' : 'Tracks');
   const [search, setSearch] = useState('');
   const [result, setResult] = useState<Results | 'error' | null>(null);
   const [dialog, setDialog] = useState<Track | 'new' | null>(null);
@@ -84,16 +99,16 @@ export function LibraryScreen({ navigation, route }: LibraryProps) {
 
   useEffect(() => {
     let active = true;
-    searchLibrary(tab, query, smartLists, collection, filtering && cached ? { min, max } : undefined).then(
+    searchLibrary(tab, query, smartLists, sort, collection, filtering && cached ? { min, max } : undefined).then(
       (items) => { if (active) setResult(items); },
       () => { if (active) setResult('error'); },
     );
     return () => { active = false; };
-  }, [tab, query, smartLists, collection, revision, filtering, cached, min, max]);
+  }, [tab, query, smartLists, sort, collection, revision, filtering, cached, min, max]);
 
   useEffect(() => {
     list.current?.scrollToOffset({ offset: 0, animated: false });
-  }, [query]);
+  }, [query, sort]);
 
   const [menu, showMenu] = useState<Track | null>(null);
   const actions = [
@@ -130,6 +145,7 @@ export function LibraryScreen({ navigation, route }: LibraryProps) {
   return (
     <View className="flex-1 bg-canvas">
       <LibraryHeader
+        searching={searching}
         title={collection && collectionTitle(collection)}
         onBack={navigation.goBack}
         onSettings={() => navigation.navigate('Settings')}
@@ -137,6 +153,8 @@ export function LibraryScreen({ navigation, route }: LibraryProps) {
         onSelect={(next) => {
           if (tab === next) return;
           setResult(null);
+          setSorting(false);
+          setFiltering(false);
           setTab(next);
         }}
         search={search}
@@ -152,8 +170,13 @@ export function LibraryScreen({ navigation, route }: LibraryProps) {
         <>
           <View className="h-12 flex-row items-center justify-between px-5">
             <Text accessibilityLiveRegion="polite" className="text-sm font-medium text-slate-400">
-              {countLabel(result.rows.length, tab.toLowerCase().slice(0, -1))}
+              {tab === 'All' ? (query ? countLabel(result.rows.length, 'result') : 'Search your music') : countLabel(result.rows.length, tab.toLowerCase().slice(0, -1))}
             </Text>
+            {tab === 'Tracks' && <Pressable accessibilityRole="button" accessibilityLabel="Sort tracks"
+              className="h-12 flex-row items-center gap-1" onPress={() => setSorting(!sorting)}>
+              <Icon name="swap-vertical" size={16} className="text-signal" />
+              <Text className="font-semibold text-signal">{sort === 'Default' ? 'Sort' : sort}</Text>
+            </Pressable>}
             {tab === 'Tracks' && cached && (
               <Pressable accessibilityRole="button" className="justify-center py-3" onPress={() => setFiltering(!filtering)}>
                 <Text className="font-semibold text-signal">{filtering ? 'Clear BPM filter' : 'Filter by BPM'}</Text>
@@ -170,6 +193,13 @@ export function LibraryScreen({ navigation, route }: LibraryProps) {
               </Pressable>
             )}
           </View>
+          {sorting && <View className="flex-row flex-wrap gap-2 px-5 pb-3">
+            {(['Default', 'Artist', 'Newest', 'Duration'] as const).map(option =>
+              <Pressable accessibilityRole="button" accessibilityState={{ selected: sort === option }} key={option}
+                className="min-h-12 justify-center rounded-2xl bg-surface px-3" onPress={() => { setSort(option); setSorting(false); }}>
+                <Text className={sort === option ? 'font-bold text-signal' : 'text-white'}>{option}</Text>
+              </Pressable>)}
+          </View>}
           {tab === 'Tracks' && cached && filtering && (
             <View className="flex-row items-center gap-3 px-5 pb-3">
               <TextInput accessibilityLabel="Minimum BPM" keyboardType="number-pad" maxLength={3}
@@ -181,17 +211,27 @@ export function LibraryScreen({ navigation, route }: LibraryProps) {
             </View>
           )}
           <FlashList<Track | Collection>
+            key={tab}
+            numColumns={tab === 'Albums' ? columns : 1}
+            contentContainerStyle={tab === 'Albums' ? { paddingHorizontal: 12 } : undefined}
+            getItemType={item => 'kind' in item ? item.kind : 'track'}
             ref={list}
             data={result.rows}
             keyExtractor={rowKey}
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="on-drag"
             maintainVisibleContentPosition={{ disabled: true }}
-            renderItem={({ index }) => result.kind === 'tracks' ? (
-              <TrackRow tracks={result.rows} index={index} onMenu={showMenu} />
-            ) : (
-              <CollectionRow item={result.rows[index]} onPress={(item) => navigation.navigate('Collection', item)} />
-            )}
+            renderItem={({ item, index }) => {
+              if ('kind' in item) {
+                const open = (target: Collection) => navigation.navigate('Collection', target);
+                return tab === 'Albums'
+                  ? <AlbumTile item={item} size={Math.floor((width - 24) / columns) - 14} onPress={open} />
+                  : <CollectionRow item={item} onPress={open} />;
+              }
+              if (result.kind === 'collections') return null;
+              const tracks = result.kind === 'all' ? result.tracks : result.rows;
+              return <TrackRow tracks={tracks} index={index - (result.rows.length - tracks.length)} onMenu={showMenu} />;
+            }}
             ListEmptyComponent={
               <Text className="px-5 pt-2 text-base leading-6 text-slate-400">
                 {scanning ? 'Scanning your device…' : tab === 'Tracks' && filtering && cached
@@ -206,7 +246,7 @@ export function LibraryScreen({ navigation, route }: LibraryProps) {
         <Modal transparent animationType="fade" onRequestClose={() => showMenu(null)}>
           <View className="flex-1 justify-end bg-black/60">
             <Pressable className="absolute inset-0" accessibilityLabel="Dismiss" onPress={() => showMenu(null)} />
-            <View className="rounded-t-3xl bg-slate-900 px-6 pb-10 pt-6">
+            <View className="rounded-t-[32px] border-t border-white/10 bg-surface px-6 pb-10 pt-6">
               <Text className="text-lg font-bold text-white" numberOfLines={1}>{menu.title}</Text>
               <Text className="mb-3 text-slate-400">{menu.artist} · {formatDuration(menu.duration)}{menu.bpm ? ' · ' + menu.bpm + ' BPM' : ''}</Text>
               {actions.map(({ name, run }) => (

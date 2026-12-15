@@ -43,7 +43,21 @@ class MediaStoreScanner(context: ReactApplicationContext) : NativeMediaStoreSpec
   private val albumArt = Uri.parse("content://media/external/audio/albumart")
 
   private val artwork = PlayerArtwork(context)
+  private val previews = PlayerArtwork(context, preview = true)
+  private val previewWorker = Executors.newSingleThreadExecutor()
+  private val previewRequest = AtomicLong()
   private val artworkRequest = AtomicLong()
+
+  override fun getPreviewArtwork(trackUri: String, albumUri: String?, promise: Promise) {
+    val request = previewRequest.incrementAndGet()
+    previewWorker.execute {
+      try {
+        promise.resolve(if (request == previewRequest.get()) previews.load(trackUri, albumUri) else null)
+      } catch (_: Exception) {
+        promise.resolve(null)
+      }
+    }
+  }
 
   override fun getPlayerArtwork(trackUri: String, albumUri: String?, promise: Promise) {
     val request = artworkRequest.incrementAndGet()
@@ -149,6 +163,8 @@ class MediaStoreScanner(context: ReactApplicationContext) : NativeMediaStoreSpec
     }
 
   override fun invalidate() {
+    previewRequest.incrementAndGet()
+    previewWorker.shutdown()
     reactApplicationContext.removeActivityEventListener(documents)
     documents.close()
     worker.shutdownNow()

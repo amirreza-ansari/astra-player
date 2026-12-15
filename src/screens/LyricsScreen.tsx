@@ -28,14 +28,14 @@ function Line({ active, index, line, accent, onPress }: {
     return {
       opacity: withTiming(current || line.timeMs < 0 ? 1 : 0.48, { duration: 180 }),
       fontWeight: current ? '900' : '500',
-      textShadowRadius: current ? 14 : 0,
+      textShadowRadius: current ? 6 : 0,
       transform: [{ scale: withTiming(current ? 1.04 : 1, { duration: 180 }) }],
     };
   });
   return (
     <Pressable disabled={line.timeMs < 0} onPress={onPress} className="px-7 py-3"
       accessibilityRole={line.timeMs < 0 ? 'text' : 'button'}>
-      <Animated.Text style={[{ textShadowColor: accent }, style]} className="text-center text-2xl leading-9 text-white">
+      <Animated.Text style={[{ textShadowColor: accent }, style]} className="text-left text-[28px] leading-[39px] text-white">
         {line.text}
       </Animated.Text>
     </Pressable>
@@ -74,7 +74,7 @@ function TrackLyrics({ palette, onClose, track }: Props & { track: SessionEntry 
               <Icon name={mode === 'read' ? 'chevron-down' : 'chevron-back'} size={26} className="text-white" />
             </Pressable>
             <View className="flex-1 px-3">
-              <Text numberOfLines={1} className="text-lg font-bold text-white">{track.title}</Text>
+              <Text numberOfLines={1} className="text-xl font-black tracking-tight text-white">{track.title}</Text>
               <Text numberOfLines={1} className="text-slate-300">{track.artist}</Text>
             </View>
             <PlayPause />
@@ -115,7 +115,8 @@ function TrackLyrics({ palette, onClose, track }: Props & { track: SessionEntry 
             {!!lyrics.status && <Text accessibilityLiveRegion="polite" className="px-4 text-center text-slate-200">{lyrics.status}</Text>}
             {lyrics.lines.length ? <Karaoke track={track} lines={lyrics.lines} palette={palette} /> : (
               <View className="flex-1 items-center justify-center gap-4 px-8">
-                <Text className="text-center text-lg font-semibold text-white">{lyrics.local ? 'No local lyrics found' : 'Reading lyrics…'}</Text>
+                <Icon name="musical-notes-outline" size={42} className="text-signal" />
+              <Text className="text-center text-xl font-bold tracking-tight text-white">{lyrics.local ? 'No local lyrics found' : 'Reading lyrics…'}</Text>
                 {lyrics.local && <LyricsAction label="Choose .lrc folder" onPress={lyrics.folder} />}
               </View>
             )}

@@ -4,8 +4,8 @@
 
 @layer base {
   :root {
-    --canvas: theme('colors.slate.950');
-    --orb-primary: theme('colors.cyan.300');
-    --orb-secondary: theme('colors.violet.400');
+    --canvas: theme('colors.zinc.950');
+    --surface: theme('colors.zinc.900');
+    --quiet: theme('colors.zinc.400');
   }
 }

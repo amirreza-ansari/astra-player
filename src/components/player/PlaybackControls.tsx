@@ -11,10 +11,10 @@ export function PlayPause({ large = false }: { large?: boolean }) {
       accessibilityRole="button"
       accessibilityLabel={playing ? 'Pause' : 'Play'}
       className="items-center justify-center rounded-full bg-signal active:opacity-70"
-      style={{ width: large ? 68 : 48, height: large ? 68 : 48 }}
+      style={{ width: large ? 92 : 48, height: large ? 70 : 48 }}
       onPress={playing ? pause : resume}
     >
-      <Icon name={playing ? 'pause' : 'play'} size={large ? 32 : 22} className="text-canvas" />
+      <Icon name={playing ? 'pause' : 'play'} size={large ? 34 : 22} className="text-canvas" />
     </Pressable>
   );
 }

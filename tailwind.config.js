@@ -6,6 +6,9 @@ module.exports = {
     extend: {
       colors: {
         canvas: 'var(--canvas)',
+        surface: 'var(--surface)',
+        quiet: 'var(--quiet)',
+        slate: require('tailwindcss/colors').zinc,
         signal: 'var(--orb-primary)',
         overtone: 'var(--orb-secondary)',
       },

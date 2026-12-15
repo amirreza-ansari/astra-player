@@ -1,7 +1,7 @@
 import type { SQLBatchTuple } from '@op-engineering/op-sqlite';
 
 import type { TrackRow } from '../audio/NativeMediaStore';
-import type { Album, Artist, Collection, MusicFolder, Playlist, SmartPlaylist, Track } from '../types/library';
+import type { Album, Artist, Collection, DiscoveryTrack, Folder, MusicFolder, Playlist, SmartPlaylist, Track, TrackSort } from '../types/library';
 import { match, normalize } from './search';
 import { getDatabase } from './schema';
 
@@ -95,7 +95,7 @@ export async function hasBpm() {
   return (await select('SELECT 1 FROM library_tracks WHERE unavailable IS NULL AND bpm>0 LIMIT 1')).length > 0;
 }
 
-export function getTracks(query = '', collection?: Collection, range?: BpmRange) {
+export function getTracks(query = '', collection?: Collection, range?: BpmRange, sort: TrackSort = 'Default') {
   const { sql, params: search } = match(query);
   const params: (string | number)[] = search;
   const filters = [sql];
@@ -114,6 +114,9 @@ export function getTracks(query = '', collection?: Collection, range?: BpmRange)
   } else if (collection?.kind === 'album') {
     filters.push('album = ? AND artist = ?');
     params.push(collection.album, collection.artist);
+  } else if (collection?.kind === 'folder') {
+    filters.push('folder = ?');
+    params.push(collection.folder);
   } else if (collection?.kind === 'artist') {
     filters.push('artist = ?');
     params.push(collection.artist);
@@ -123,6 +126,9 @@ export function getTracks(query = '', collection?: Collection, range?: BpmRange)
     params.push(collection.id);
     order = 'position';
   }
+  if (sort === 'Artist') order = 'artist COLLATE NOCASE, ' + titleOrder;
+  if (sort === 'Newest') order = 'dateAdded DESC, ' + titleOrder;
+  if (sort === 'Duration') order = 'duration DESC, ' + titleOrder;
   return select<Track>(`SELECT ${displayFields}, bpm, unavailable, favorite, playCount FROM ${from}
     WHERE ${filters.join(' AND ')} ORDER BY ${order}`, params);
 }
@@ -140,22 +146,33 @@ export function getAlbums(query = '') {
 export function getArtists(query = '') {
   const { sql, params } = match(query);
   return select<Artist>(`
-    SELECT 'artist' AS kind, artist, COUNT(*) AS trackCount, COUNT(DISTINCT album) AS albumCount
+    SELECT 'artist' AS kind, artist, MAX(albumArtUri) AS albumArtUri, COUNT(*) AS trackCount, COUNT(DISTINCT album) AS albumCount
     FROM library_tracks AS tracks WHERE unavailable IS NULL
     ${query ? `AND artist IN (SELECT artist FROM library_tracks AS tracks WHERE unavailable IS NULL AND ${sql})` : ''}
     GROUP BY artist ORDER BY artist COLLATE NOCASE
   `, params);
 }
 
-export function getPlaylists(query = '') {
+export function getMusicFolders(query = '') {
+  return select<Folder>(`SELECT 'folder' AS kind, folder, COUNT(*) AS trackCount, 0 AS excluded FROM library_tracks
+    WHERE unavailable IS NULL AND folder IS NOT NULL AND instr(lower(folder), lower(?))
+    GROUP BY folder ORDER BY folder COLLATE NOCASE`, [query]);
+}
+
+export async function getPlaylists(query = '') {
   const { sql, params } = match(query);
-  return select<Playlist>(`
-    SELECT 'playlist' AS kind, playlists.id, name, COUNT(trackId) AS trackCount
+  const lists = await select<Omit<Playlist, 'covers'> & { art: string }>(`
+    SELECT 'playlist' AS kind, playlists.id, name, COUNT(trackId) AS trackCount,
+      (SELECT json_group_array(albumArtUri) FROM (
+        SELECT DISTINCT albumArtUri FROM playlist_tracks AS links JOIN library_tracks AS music ON music.id=links.trackId
+        WHERE links.playlistId=playlists.id AND music.unavailable IS NULL AND albumArtUri IS NOT NULL LIMIT 4
+      )) AS art
     FROM playlists LEFT JOIN playlist_tracks ON playlistId = playlists.id
     ${query ? `WHERE instr(lower(name), lower(?)) OR playlists.id IN
       (SELECT playlistId FROM playlist_tracks JOIN tracks ON tracks.id=trackId WHERE ${sql})` : ''}
     GROUP BY playlists.id ORDER BY name COLLATE NOCASE, playlists.id
   `, query ? [query, ...params] : []);
+  return lists.map(({ art, ...list }) => ({ ...list, covers: JSON.parse(art) as string[] }));
 }
 
 export async function createPlaylist(name: string, trackId?: string) {
@@ -199,4 +216,17 @@ export async function cachedBpm(uri: string, analyze: () => Promise<number>, onC
     [bpm, uri, track.fingerprint]);
   if (bpm) onCached?.();
   return bpm;
+}
+
+export async function discoveryTracks(saved: string[]) {
+  const source = 'SELECT ' + displayFields + ', bpm, unavailable, favorite, playCount, lastPlayed FROM library_tracks WHERE unavailable IS NULL';
+  const [kept, history, recent, forgotten, favorites, rotation] = await Promise.all([
+    select<DiscoveryTrack>(source + ' AND id IN (SELECT value FROM json_each(?))', [JSON.stringify(saved)]),
+    select<DiscoveryTrack>(source + ' AND lastPlayed IS NOT NULL ORDER BY lastPlayed DESC, id LIMIT 10'),
+    select<DiscoveryTrack>(source + ' AND dateAdded>0 ORDER BY dateAdded DESC, id LIMIT 32'),
+    select<DiscoveryTrack>(source + ' AND ' + smart.stale.filter + ' ORDER BY lastPlayed DESC, random() LIMIT 40'),
+    select<DiscoveryTrack>(source + ' AND favorite=1 ORDER BY random() LIMIT 24'),
+    select<DiscoveryTrack>(source + ' ORDER BY random() LIMIT 40'),
+  ]);
+  return { kept, history, recent, forgotten, favorites, rotation };
 }

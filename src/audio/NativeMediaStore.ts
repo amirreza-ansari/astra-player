@@ -30,6 +30,7 @@ export interface Spec extends TurboModule {
   openBackup(): Promise<string | null>;
   openLrc(): Promise<string | null>;
   saveLrc(text: string): Promise<boolean>;
+  getPreviewArtwork(trackUri: string, albumUri: string | null): Promise<PlayerArtwork | null>;
   getPlayerArtwork(trackUri: string, albumUri: string | null): Promise<PlayerArtwork | null>;
 }
 

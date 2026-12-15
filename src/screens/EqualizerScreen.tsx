@@ -28,8 +28,8 @@ function Presets() {
             accessibilityState={{ selected: name === preset }}
             onPress={() => select(name)}
             className={name === preset
-              ? 'min-h-11 justify-center rounded-full bg-signal px-3.5'
-              : 'min-h-11 justify-center rounded-full bg-white/10 px-3.5 active:opacity-60'}
+              ? 'min-h-12 justify-center rounded-full bg-signal px-3.5'
+              : 'min-h-12 justify-center rounded-full bg-white/10 px-3.5 active:opacity-60'}
           >
             <Text className={name === preset ? 'font-semibold text-canvas' : 'font-medium text-white'}>
               {name}
@@ -139,7 +139,7 @@ export function EqualizerScreen({ palette, onClose }: EqualizerProps) {
                 <Icon name="arrow-back" size={24} className="text-white" />
               </Pressable>
               <View className="flex-1">
-                <Text accessibilityRole="header" className="text-2xl font-bold text-white">Equalizer</Text>
+                <Text accessibilityRole="header" className="text-[30px] font-black tracking-tight text-white">Equalizer</Text>
                 <Text className="text-sm text-slate-300">
                   {!available ? 'Effects inactive' : enabled ? 'Effects on' : 'Bypassed'}
                 </Text>
@@ -167,7 +167,7 @@ export function EqualizerScreen({ palette, onClose }: EqualizerProps) {
                       {capabilities.bands.length > 0 ? (
                         <>
                           <Presets />
-                          <View className="gap-4 rounded-3xl border border-white/10 bg-black/20 px-2 py-4">
+                          <View className="gap-4 rounded-[28px] border border-white/10 bg-surface/80 px-2 py-4">
                             <View className="flex-row items-center justify-between px-2">
                               <Text className="font-semibold text-white">Frequency (Hz)</Text>
                               <Text className="text-sm tabular-nums text-slate-300">

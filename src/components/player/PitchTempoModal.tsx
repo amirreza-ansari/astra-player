@@ -39,7 +39,7 @@ function Control({ tempo = false, scroll }: { tempo?: boolean; scroll: ReturnTyp
   }
 
   return (
-    <View className="gap-3 rounded-3xl border border-white/10 bg-black/20 p-4">
+    <View className="gap-3 rounded-[28px] border border-white/10 bg-white/5 p-5">
       <View className="flex-row items-center justify-between">
         <Text className="text-lg font-semibold text-white">{label}</Text>
         <Text className="text-2xl font-bold tabular-nums text-signal">{format(value)}</Text>
@@ -90,7 +90,7 @@ export function PitchTempoModal({ palette, onClose }: { palette?: PlayerArtwork 
               >
                 <Icon name="arrow-back" size={24} className="text-white" />
               </Pressable>
-              <Text accessibilityRole="header" className="text-2xl font-bold text-white">Pitch &amp; Tempo</Text>
+              <Text accessibilityRole="header" className="shrink text-[29px] font-black tracking-tight text-white">Pitch &amp; Tempo</Text>
             </View>
             {!NativeDsp ? <Text className="text-slate-300">Playback controls unavailable.</Text> : (
               <GestureDetector gesture={scroll}>
@@ -98,7 +98,7 @@ export function PitchTempoModal({ palette, onClose }: { palette?: PlayerArtwork 
                   <View className="gap-4 pb-6 pt-2">
                     <Control tempo scroll={scroll} />
                     {vinyl ? (
-                      <View className="gap-2 rounded-3xl border border-white/10 bg-black/20 p-4">
+                      <View className="gap-2 rounded-[28px] border border-white/10 bg-white/5 p-5">
                         <View className="flex-row items-center justify-between">
                           <Text className="text-lg font-semibold text-white">Key</Text>
                           <Text className="text-2xl font-bold tabular-nums text-signal">{keyLabel(12 * Math.log2(speed))}</Text>

@@ -26,7 +26,7 @@ export const TrackRow = memo(function TrackRow({ tracks, index, onMenu }: TrackR
         className="h-full flex-1 flex-row items-center gap-3 active:opacity-60"
         onPress={() => usePlayerStore.getState().playTrack(tracks, index)}
       >
-        <Artwork uri={track.unavailable ? null : track.albumArtUri} />
+        <Artwork seed={track.title} uri={track.unavailable ? null : track.albumArtUri} />
         <View className="flex-1 gap-0.5">
           <Text
             numberOfLines={1}
@@ -38,6 +38,7 @@ export const TrackRow = memo(function TrackRow({ tracks, index, onMenu }: TrackR
             {track.unavailable ? track.unavailable + ' · ' : ''}{track.artist}
           </Text>
         </View>
+        {!!track.favorite && <Icon name="heart" size={14} className="text-signal" />}
         <Text className="text-sm tabular-nums text-slate-400">{formatDuration(track.duration)}</Text>
       </Pressable>
       <Pressable
@@ -52,6 +53,33 @@ export const TrackRow = memo(function TrackRow({ tracks, index, onMenu }: TrackR
   );
 });
 
+export function AlbumTile({ item, size, onPress }: CollectionRowProps & { size: number }) {
+  if (item.kind !== 'album') return null;
+  return <Pressable accessibilityRole="button" onPress={() => onPress(item)}
+    className="mb-6 items-center active:opacity-75">
+    <Artwork seed={item.album} uri={item.albumArtUri} size={size} />
+    <View style={{ width: size }}>
+      <Text numberOfLines={1} className="mt-2 text-base font-bold text-white">{item.album}</Text>
+      <Text numberOfLines={1} className="text-sm text-quiet">{item.artist}</Text>
+    </View>
+  </Pressable>;
+}
+
+function CollectionCover({ item }: { item: Collection }) {
+  if (item.kind === 'playlist' && item.covers.length > 1) {
+    return <View className="h-[50px] w-[50px] flex-row flex-wrap overflow-hidden rounded-lg">
+      {[0, 1, 2, 3].map(index => <Artwork key={index} size={25} radius={0} uri={item.covers[index % item.covers.length]} />)}
+    </View>;
+  }
+  if (item.kind === 'folder' || item.kind === 'smart') {
+    const icons = { favorites: 'heart', most: 'stats-chart', stale: 'time', recent: 'sparkles' } as const;
+    return <View className="h-[50px] w-[50px] items-center justify-center rounded-2xl bg-surface">
+      <Icon name={item.kind === 'folder' ? 'folder-open' : icons[item.id]} className="text-signal" size={22} />
+    </View>;
+  }
+  return <Artwork seed={collectionTitle(item)} kind={item.kind} uri={item.kind === 'playlist' ? item.covers[0] : item.albumArtUri} />;
+}
+
 interface CollectionRowProps {
   item: Collection;
   onPress: (item: Collection) => void;
@@ -59,14 +87,14 @@ interface CollectionRowProps {
 
 export function CollectionRow({ item, onPress }: CollectionRowProps) {
   const subtitle = item.kind === 'album' ? item.artist
-    : item.kind === 'artist' ? countLabel(item.albumCount, 'album') : null;
+    : item.kind === 'folder' ? item.folder : item.kind === 'artist' ? countLabel(item.albumCount, 'album') : null;
   return (
     <Pressable
       accessibilityRole="button"
       className="h-[72px] flex-row items-center gap-3 px-5 active:opacity-60"
       onPress={() => onPress(item)}
     >
-      <Artwork kind={item.kind === 'smart' ? 'playlist' : item.kind} uri={item.kind === 'album' ? item.albumArtUri : null} />
+      <CollectionCover item={item} />
       <View className="flex-1 gap-0.5">
         <Text className="text-base font-semibold text-slate-50" numberOfLines={1}>
           {collectionTitle(item)}

@@ -10,6 +10,7 @@ export function formatDuration(milliseconds: number) {
 export function collectionTitle(item: Collection) {
   switch (item.kind) {
     case 'album': return item.album;
+    case 'folder': return item.folder.split('/').filter(Boolean).pop() ?? item.folder;
     case 'artist': return item.artist;
     case 'smart':
     case 'playlist': return item.name;

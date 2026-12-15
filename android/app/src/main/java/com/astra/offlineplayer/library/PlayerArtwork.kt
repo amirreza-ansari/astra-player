@@ -11,12 +11,25 @@ import com.facebook.react.bridge.WritableMap
 import java.io.File
 import java.io.InputStream
 
-internal class PlayerArtwork(private val context: Context) {
+internal class PlayerArtwork(private val context: Context, private val preview: Boolean = false) {
   private val tracks = Regex("content://media/external/audio/media/[0-9]+")
   private val albums = Regex("content://media/external/audio/albumart/[0-9]+")
 
   fun load(trackUri: String, albumUri: String?): WritableMap? {
     if (!tracks.matches(trackUri)) return null
+    val directory = File(context.cacheDir, if (preview) "discovery" else "now-playing")
+    val version = if (preview) context.contentResolver.query(Uri.parse(trackUri),
+      arrayOf("date_modified", "_size"), null, null, null)?.use {
+        if (it.moveToFirst()) "${it.getLong(0)}-${it.getLong(1)}" else null
+      } else null
+    val cached = File(directory, trackUri.substringAfterLast('/') + "-$version.jpg")
+    if (preview && cached.isFile) {
+      sample { cached.inputStream() }?.let {
+        cached.setLastModified(System.currentTimeMillis())
+        it.putString("uri", Uri.fromFile(cached).toString())
+        return it
+      }
+    }
     try {
       val reader = MediaMetadataRetriever()
       val bytes = try {
@@ -28,11 +41,22 @@ internal class PlayerArtwork(private val context: Context) {
       if (bytes != null && bytes.size <= 16 * 1024 * 1024) {
         val palette = sample { bytes.inputStream() }
         if (palette != null) {
-          val directory = File(context.cacheDir, "now-playing").apply { mkdirs() }
-          val cover = File.createTempFile("cover-", ".img", directory)
-          cover.writeBytes(bytes)
+          directory.mkdirs()
+          val cover = if (preview) {
+            val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+            options.inJustDecodeBounds = false
+            options.inSampleSize = Integer.highestOneBit((maxOf(options.outWidth, options.outHeight) / 768).coerceAtLeast(1))
+            val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) ?: return null
+            try {
+              cached.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+            } finally {
+              bitmap.recycle()
+            }
+            cached
+          } else File.createTempFile("cover-", ".img", directory).apply { writeBytes(bytes) }
           directory.listFiles()?.filter { it != cover }?.sortedByDescending { it.lastModified() }
-            ?.drop(1)?.forEach { it.delete() }
+            ?.drop(if (preview) 15 else 1)?.forEach { it.delete() }
           palette.putString("uri", Uri.fromFile(cover).toString())
           return palette
         }

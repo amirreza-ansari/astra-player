@@ -13,6 +13,7 @@ import Playback from '../../audio/NativePlayback';
 import { useDspStore } from '../../store/useDspStore';
 import { usePlayerStore } from '../../store/usePlayerStore';
 import { formatDuration } from '../../utils/library';
+import { Artwork } from '../common/Artwork';
 import { Icon } from '../common/Icon';
 
 type Panel = 'Queue' | 'Sleep timer' | 'Playback settings';
@@ -73,7 +74,8 @@ function QueueRow({ entry, index, count }: { entry: SessionEntry; index: number;
         <Icon name="reorder-three-outline" size={24} className="text-slate-400" />
       </View>
     </GestureDetector>
-    <Pressable className="flex-1 py-2" accessibilityState={{ selected: active }}
+    <Artwork uri={entry.albumArtUri} size={44} seed={entry.title} />
+    <Pressable className="ml-3 flex-1 py-2" accessibilityState={{ selected: active }}
       onPress={() => command('playEntry', 0, false, entry.entryId)}>
       <Text numberOfLines={1} className={active ? 'text-base font-bold text-signal' : 'text-base font-semibold text-white'}>{entry.title}</Text>
       <Text numberOfLines={1} className="text-slate-400">{active ? 'Now playing · ' : ''}{entry.artist}</Text>
@@ -110,9 +112,9 @@ export function PlaybackPanel({ panel, close }: { panel: Panel; close: () => voi
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaView className="flex-1 justify-end bg-black/60">
         <Pressable className="absolute inset-0" onPress={close} accessibilityLabel="Dismiss" />
-        <View className="rounded-t-3xl bg-slate-900 pb-6">
+        <View className="rounded-t-[32px] border-t border-white/10 bg-surface pb-6 pt-2">
           <View className="flex-row items-center px-5 py-2">
-            <Text className="flex-1 text-xl font-bold text-white">{panel}</Text>
+            <Text className="flex-1 text-2xl font-bold tracking-tight text-white">{panel}</Text>
             <Pressable className="p-3" onPress={close} accessibilityLabel="Close">
               <Icon name="chevron-down" size={24} className="text-white" />
             </Pressable>

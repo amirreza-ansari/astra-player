@@ -1,7 +1,20 @@
 # AstraPlayer
 
-Tap **Scan** and grant audio access to index local audio at least
-15 seconds long. Browse **Tracks**, **Albums**, **Artists**, or **Playlists**.
+Astra opens on **Discover**. Tap **Find my music** and grant audio access
+to index local audio at least 15 seconds long. Swipe through the record
+stack or use its arrows. **Play mix** starts with the selected song and
+queues the rest of the daily picks; **+** offers Play next and Add to queue
+without replacing the current queue. The heart updates Favorites.
+
+Up to 12 unique tracks are chosen locally from older listens, new arrivals,
+favorites and other playable music. The order is saved for the local day.
+Unavailable songs are replaced on refresh. **Recently played** uses counted
+plays. Preview artwork uses a separate cache of up to 16 embedded images.
+
+Use the dock to switch between **Discover**, **Library** and **Search**.
+Browse **Tracks**, **Albums**, **Artists**, **Playlists** or **Folders**.
+Use **Sort** for artist, newest first or longest first; **Default** restores
+the collection's original order. Search across categories or select one.
 The app reads the saved index on startup without requesting permission.
 Scan again after adding, editing, or removing audio. A denied or failed scan
 leaves the previous index intact.
@@ -11,7 +24,7 @@ matches playlist names in **Playlists**. Open a collection to browse its
 tracks, or search within it. Tap **⋮** on a track to add it to a new or
 existing playlist, or to remove it from the playlist you're viewing.
 
-Open **Library Settings** with the gear. All folders start included. Scan
+Open **Library settings** with the sliders on Discover or the gear in Library. All folders start included. Scan
 once after upgrading to populate the folder list. Each rule uses the exact
 volume and relative directory (the parent directory on older Android).
 Subfolders are independent. Excluding a folder hides its tracks and removes
@@ -107,7 +120,7 @@ lyrics are never imported into the editor, exported, backed up or saved
 to disk. **Clear lookup data** drops the current result and in-memory
 misses (normally suppressed for 15 minutes); it preserves server cooldowns.
 
-Debug builds include lookup. Release builds disable it and strip
+Debug builds disable lookup. Release builds disable it and strip
 `INTERNET` by default. Only after verifying commercial display rights,
 attribution and applicable distribution terms, build with
 `-PastraOnlineLyricsRelease=true` to enable the capability independently
@@ -120,21 +133,21 @@ PlaybackModule current (app name, Android versionName and project URL).
 The client honors Retry-After on 429/503 and does not retry in the
 background. Public API access alone is not a license to distribute lyrics.
 
-Use **A–B** to set markers at least half a second apart. A manual seek
+Use **More → A–B practice loop** to set markers at least half a second apart. A manual seek
 outside the loop or a change of track clears it. **Sleep timer** accepts
 minutes of elapsed time, including pauses, or the end of the current
 song. The latter exits a loop at B and prevents crossfade and advance.
 Changing tracks cancels this mode. The optional final 10-second fade
 affects only the player.
 
-**Playback settings** offers a 0–10 second crossfade and track ReplayGain.
+**More → Playback settings** offers a 0–10 second crossfade and track ReplayGain.
 Both default to off. Consecutive album tracks bypass silence trimming
 and mixing. The native mixer decodes the upcoming introduction locally;
 unsupported transitions use normal Media3 playback. ReplayGain reads
 track gain and peak metadata, leaving untagged tracks at unity. BPM is
 estimated for played and upcoming tracks and cached in the library.
 
-Tap **EQ** in Now Playing and turn on **Enable audio effects**. Pick Flat,
+Tap **Sound → Equalizer** in Now Playing and turn on **Enable audio effects**. Pick Flat,
 Heavy Bass, Rock, Electronic, Vocal, Acoustic, or Club. Move a band to make
 a Custom curve. Bass Boost and 3D Virtualizer are independent of the curve.
 The switch bypasses all three effects without resetting them. Settings
@@ -147,7 +160,7 @@ available range and marks unsupported effects as unavailable. To check
 restoration, choose a preset, adjust both strengths, restart the app, and
 play a song before opening EQ again.
 
-Tap the speedometer beside **EQ** to open **Pitch & Tempo**. Drag the
+Tap **Sound → Pitch & tempo** to adjust tuning. Drag the
 sliders or use the ± buttons for 0.01× speed and 0.01 semitone steps.
 Tempo (0.50×–2.50×) and key (−12 to +12 semitones) are independent of
 each other and the EQ switch. **Vinyl Turntable** makes pitch follow
