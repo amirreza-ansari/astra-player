@@ -1,0 +1,42 @@
+name: Bug report
+description: Report a reproducible problem with AstraPlayer on Android.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This report is public. Redact personal paths, song titles, and device identifiers.
+        [Report security or privacy issues privately](https://github.com/amirreza-ansari/astra-player/security/advisories/new).
+  - type: input
+    id: environment
+    attributes:
+      label: Device and Android version
+      placeholder: Redmi Note 8, Android 11, MIUI 12
+    validations:
+      required: true
+  - type: input
+    id: build
+    attributes:
+      label: App build
+      description: Include the commit or version and whether you built debug or standalone, if known.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Start from a specific screen. For audio problems, include the file format and output route.
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Expected and actual behavior
+      description: What did you expect, what happened instead, and how often does it happen?
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Redacted logs or screenshots
+      description: Share only the relevant excerpt. Do not upload your media or backup files.
