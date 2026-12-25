@@ -3,6 +3,11 @@
 # dependencies
 node_modules/
 
+# Local editor and test output
+.vscode/
+.idea/
+coverage/
+
 # Expo
 .expo/
 dist/
@@ -13,6 +18,9 @@ expo-env.d.ts
 .kotlin/
 *.orig.*
 *.jks
+*.keystore
+!android/app/debug.keystore
+keystore.properties
 *.p8
 *.p12
 *.key
@@ -31,7 +39,9 @@ yarn-error.*
 *.pem
 
 # local env files
-.env*.local
+.env
+.env.*
+!.env.example
 
 # typescript
 *.tsbuildinfo
