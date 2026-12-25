@@ -23,6 +23,7 @@
 - **Practice a passage.** Loop a section, slow it down without changing the key, or link pitch to speed like a turntable.
 - **Follow the words.** Read embedded lyrics, import a local `.lrc`, or tap along to create and export your own timing.
 - **Watch the music.** Switch between a spectrum, an oscilloscope, and an artwork halo. The player adapts its colors to each cover.
+- **[Play local videos](docs/user-guide.md#local-video).** Browse folders, resume a video, load subtitles, or switch to picture-in-picture.
 
 The default standalone build has no internet permission. It needs no account or streaming service. See [privacy and permissions](docs/privacy.md) for local storage, visualization, and build differences.
 

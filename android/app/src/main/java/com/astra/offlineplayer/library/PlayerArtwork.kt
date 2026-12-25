@@ -77,13 +77,25 @@ internal class PlayerArtwork(private val context: Context, private val preview: 
     options.inSampleSize = Integer.highestOneBit((edge / 64).coerceAtLeast(1))
     val bitmap = open()?.use { BitmapFactory.decodeStream(it, null, options) } ?: return null
     return try {
-      palette(bitmap)
+      artworkColors(bitmap)?.let { colors ->
+        Arguments.createMap().apply {
+          putString("primary", hex(colors.primary))
+          putString("secondary", hex(colors.secondary))
+          putString("accent", hex(colors.accent))
+        }
+      }
     } finally {
       bitmap.recycle()
     }
   }
 
-  private class Swatch {
+  private fun hex(color: Int) = "#%06X".format(color and 0xFFFFFF)
+}
+
+internal data class ArtworkColors(val primary: Int, val secondary: Int, val accent: Int)
+
+internal fun artworkColors(bitmap: Bitmap): ArtworkColors? {
+  class Swatch {
     var count = 0
     var red = 0
     var green = 0
@@ -98,7 +110,6 @@ internal class PlayerArtwork(private val context: Context, private val preview: 
     }
   }
 
-  private fun palette(bitmap: Bitmap): WritableMap? {
     val pixels = IntArray(bitmap.width * bitmap.height)
     bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
     val bins = arrayOfNulls<Swatch>(512)
@@ -122,12 +133,5 @@ internal class PlayerArtwork(private val context: Context, private val preview: 
     }.maxBy { it[1] * it[2] }
     accent[1] = accent[1].coerceAtMost(0.48f)
     accent[2] = 1f
-    return Arguments.createMap().apply {
-      putString("primary", hex(primary))
-      putString("secondary", hex(secondary))
-      putString("accent", hex(Color.HSVToColor(accent)))
-    }
-  }
-
-  private fun hex(color: Int) = "#%06X".format(color and 0xFFFFFF)
+    return ArtworkColors(primary, secondary, Color.HSVToColor(accent))
 }

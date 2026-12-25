@@ -20,6 +20,10 @@ The default standalone Android build removes the `INTERNET` permission. Scanning
 | Modify audio settings | Apply audio effects and control media volume. |
 | Document access | Read a selected lyrics folder or import/export individual lyrics and backup files. |
 
+## Local video
+
+The Videos tab requests video library access separately on Android 13 and newer. Android may grant access to selected videos only. **Open file** works through the document picker even if library permission is denied. Video history, resume positions, and caption preferences stay in private storage and are excluded from music backups.
+
 ## Lyrics
 
 Local lyrics use embedded tags, adjacent `.lrc` files, or a saved override. Debug builds disable remote lookup even though Metro needs network access for development.

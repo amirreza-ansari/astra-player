@@ -8,6 +8,7 @@ import java.util.UUID
 import androidx.media3.common.Player
 import com.doublesymmetry.kotlinaudio.players.QueuedAudioPlayer
 import com.doublesymmetry.trackplayer.service.MusicService
+import com.astra.offlineplayer.video.VideoSession
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.WritableMap
 import kotlinx.coroutines.*
@@ -135,6 +136,7 @@ internal class PlaybackSession private constructor(
   fun enqueue(items: List<Entry>, action: String, index: Int) = edit {
     require(items.isNotEmpty())
     if (action == "play") {
+      VideoSession.active?.stop()
       val selected = items[index]
       original.clear()
       original.addAll(items.map { it.key })
@@ -188,6 +190,7 @@ internal class PlaybackSession private constructor(
     }
     val index = if (key.isEmpty()) -1 else entries.indexOfFirst { it.key == key }
     if (key.isNotEmpty() && index < 0) return
+    if (action == "resume" || action == "playEntry") VideoSession.active?.stop()
     edit(action in listOf("move", "remove", "shuffle")) {
       when (action) {
         "playEntry" -> { queue.jumpToItem(index); player.play() }
@@ -232,6 +235,7 @@ internal class PlaybackSession private constructor(
   }
 
   override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+    if (playWhenReady) VideoSession.active?.stop()
     if (!playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) {
       controls.reachedEnd()
     }
@@ -275,6 +279,7 @@ internal class PlaybackSession private constructor(
         pending = null
       }
       MusicService.onPlayerReleased = { service ->
+        VideoSession.active?.takeIf { it.service === service }?.stop(destroying = true)
         if (current?.service === service) {
           current?.close()
           current = null

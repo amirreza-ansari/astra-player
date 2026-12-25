@@ -87,3 +87,30 @@ trace at 60 Hz and 120 Hz where available. Check for audio underruns
 in logcat during rapid slider changes, track skips and output changes.
 With a local 440 Hz tone, 0.5× tempo should retain 440 Hz, +12 semitones
 should give 880 Hz, and 0.5× Vinyl should give 220 Hz.
+
+### Video device verification
+
+Use an actual phone and record its OS, codec names and results. Building an APK
+does not verify playback. Check a three-second idle fade and repeated single taps
+with captions on, both with and without an unrelated accessibility service.
+Check that a paused video, an active drag, an open menu and TalkBack exploration
+keep controls available. Verify sorting, clearing history, Start over and Play next
+inside a filtered folder. Test offline with H.264/AAC MP4, multitrack MKV, VP9/Opus
+WebM, device-supported HEVC, a silent video and a malformed file. Check partial
+library access, revoked grants, Open with, the picker, completion and cold resume.
+Check portrait and ultrawide frames, 2× seeks, rotation, large text, TalkBack and
+lock/unlock. Check a pinch across 100%, pan limits, Fit after rotation, brightness
+restoration, volume with hardware keys and Bluetooth, canceled seeks, and release
+after holding at a custom speed. Verify Home pauses playback, manual PiP keeps
+playing, expanding restores controls and closing PiP stops playback.
+Compare English, Persian and mixed multiline SRT/VTT cues at 1× and
+2×, before and after seeks with both delay signs; check style persistence and reset.
+
+With music playing, note queue order, position, crossfade and EQ. Open a video,
+select another audio track, set 1.5× and switch to Listen Only. Inspect
+`adb logcat -s AstraVideo` for renderer disable and decoder release, then lock the
+screen and check that the decoder stays released. Test notification, lock-screen
+and headset transport, disconnect, calls, reopening, Watch Video, explicit Stop,
+and starting music. Check the reverse transition for decoder initialization,
+position, speed, track selection and caption sync. Lock in Watch Video and verify
+silence. Check the original music queue and notification controls again.

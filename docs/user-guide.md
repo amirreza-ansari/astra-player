@@ -17,7 +17,7 @@ plays.
 
 ## Browse and search
 
-Use the dock to switch between **Discover**, **Library** and **Search**.
+Use the dock to switch between **Discover**, **Library**, **Videos** and **Search**.
 Browse **Tracks**, **Albums**, **Artists**, **Playlists** or **Folders**.
 Use **Sort** for artist, newest first or longest first; **Default** restores
 the collection's original order. Search across categories or select one.
@@ -149,6 +149,64 @@ permission leaves the cover or orb available. Tap the visualization to
 cycle through neon bars, oscilloscope and artwork halo; tap the header
 button again to exit. Capture stops while paused, minimized, behind an
 effects panel or in the background.
+
+## Local video
+
+**Videos → Open file** uses Android's local document picker even when video library
+permission is denied. The library also shows recently opened files, grouped separately
+from MediaStore folders. Android may grant access to only some videos. A file provider
+may revoke a grant, require connectivity, or return a different URI for the same file.
+Open the local file again if access expires. History is keyed by content URI; selecting
+the same file through two different providers may produce separate entries.
+
+**All** highlights the most recent unfinished video or the current session.
+Use **Folders** to browse by location, or **Continue** for unfinished videos.
+Sort by newest, name, duration or recent activity. The overflow button on a
+watched item clears its history and resume position without deleting the file.
+An opened file that isn't in MediaStore disappears from the list when cleared.
+
+The native video player uses Media3 1.8.0. The existing music service switches its
+MediaSession between the queue player and a single-item video player. Starting music
+saves and closes the video. Video playback does not use the music mixer, EQ or queue.
+Video history, skip lengths and caption preferences use private Android preferences
+(`video_history`, `video_settings`, `video_captions`); they are separate from the music
+database and its backup. Opening an unfinished video resumes it immediately.
+Tap **Start over** in the header or in **More** to restart. At completion,
+**Replay** restarts the video and **Play next** opens the next item in the
+displayed order. The player remembers up to 100 following items in memory.
+Files opened outside the list have no next item. There is no automatic advance.
+
+The player opens in immersive **Fit** mode. Tap the video to show or hide controls.
+During playback the controls fade out after three idle seconds. Pausing, opening
+a menu or using TalkBack touch exploration keeps controls available. Captions
+remain visible when the controls disappear.
+The orbit around Play tracks progress. Use **More** for playback settings, audio
+tracks, captions, orientation, brightness, system bars and the gesture guide.
+
+- Swipe up/down on the **left** for phone media volume or the **right** for
+  player-only brightness. The brightness override is suspended outside the player.
+- Pinch to zoom from the full frame to 300%. **100%** covers the screen without
+  stretching, cropping as needed. Pan with two fingers or use **Video size** to
+  reset to Fit, Cover or Stretch.
+- Drag sideways to preview a seek, slide up for fine control, then release to commit.
+  A nearby frame appears when supported; the time and offset work without it.
+  Double-tap left/right to skip by the lengths saved in **More → Playback**;
+  extra taps on the same side accumulate. Hold to play at 2× until
+  you lift your finger. Lock disables touch gestures and leaves Unlock available.
+- Tap the picture-in-picture button on supported phones to keep watching in a
+  floating window. Pressing Home during ordinary playback pauses the video.
+
+**Listen Only** disables video selection and detaches the surface. It requires playable audio and persistent
+read access or full MediaStore access. Back leaves listening active; **Stop** ends it.
+
+Select **Subtitles** to choose a track, switch captions off or load a UTF-8 SRT or
+WebVTT file (up to 4 MiB). The player caches only the small caption file during a
+session. Nearby suggestions require an existing folder grant. Text captions use
+Android caption preferences by default. Appearance overrides replace embedded text
+styles; Reset restores the defaults. Explicit cue placement may override bottom
+margin. Bitmap captions do not offer text styling or timing adjustments.
+Positive delay displays captions later in media time. ASS/SSA rendering depends on
+Media3 and may omit styling, positioning and effects.
 
 ## Back up and restore
 

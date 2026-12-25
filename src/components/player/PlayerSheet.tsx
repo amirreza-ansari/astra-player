@@ -115,7 +115,8 @@ export function PlayerSheet({ children, palette, cover, dock }: SheetProps) {
       {active && <Animated.View pointerEvents="none" className="absolute inset-0 bg-canvas" style={shade} />}
       {height > 0 && (
         <GestureDetector gesture={drag}>
-          <Animated.View pointerEvents="box-none" className="absolute inset-0" style={sheet}>
+          <Animated.View pointerEvents="box-none" className="absolute inset-x-0 top-0"
+            style={[active && { height }, sheet]}>
             {active && (
               <Animated.View className="absolute inset-0 overflow-hidden bg-canvas" style={full}>
                 <PlayerScreen palette={palette} cover={cover} onMinimize={minimize} />
